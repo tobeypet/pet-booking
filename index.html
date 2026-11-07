@@ -445,7 +445,7 @@ async function loadLandingAvailability(){
   landingAvailability.loaded = true;
 }
 
-const availability = { closedDates: new Set(), blockedSlots: {}, extendedDates: new Set(), taichungDates: new Set(), taichungRegionSlots: {}, loaded:false };
+const availability = { closedDates: new Set(), blockedSlots: {}, extendedDates: new Set(), taichungDates: new Set(), taichungRegionSlots: {}, maxAdvanceDays: null, loaded:false };
 
 const STEP_LABELS = ['選服務時段','填寫資料','確認時段','確認預約'];
 const travelState = { loaded:false, loading:false, blockedRanges:[], forDate:null, error:'' };
@@ -478,7 +478,16 @@ function fmtDate(d){ return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(
 function fmtTime(mins){ const h=Math.floor(mins/60), m=mins%60; return String(h).padStart(2,'0')+':'+String(m).padStart(2,'0'); }
 function toMin(hhmm){ const [h,m]=hhmm.split(':').map(Number); return h*60+m; }
 function getBusinessEnd(dateStr){ return availability.extendedDates.has(dateStr) ? EXTENDED_BUSINESS_END : DEFAULT_BUSINESS_END; }
-function isPastDate(dt){ const today=new Date(); today.setHours(0,0,0,0); return dt < today; }
+function isPastDate(dt){
+  const today=new Date(); today.setHours(0,0,0,0);
+  if(dt < today) return true;
+  if(availability.maxAdvanceDays != null){
+    const maxDate = new Date(today);
+    maxDate.setDate(maxDate.getDate() + availability.maxAdvanceDays);
+    if(dt > maxDate) return true;
+  }
+  return false;
+}
 function isDateFullyClosed(dateStr){ return availability.closedDates.has(dateStr); }
 function isSlotBlocked(dateStr, startMin, durationMin){
   if(isDateFullyClosed(dateStr)) return true;
@@ -625,6 +634,7 @@ async function loadAvailability(){
       availability.closedDates = new Set(data.settings.closedDates || []);
       availability.extendedDates = new Set(data.settings.extendedDates || []);
       availability.taichungDates = new Set(data.settings.taichungDates || []);
+      availability.maxAdvanceDays = (data.settings.maxAdvanceDays != null && data.settings.maxAdvanceDays !== '') ? Number(data.settings.maxAdvanceDays) : null;
       const trs = {};
       Object.entries(data.settings.taichungRegionSlots || {}).forEach(([d, obj])=>{
         trs[d] = { taichung: new Set((obj && obj.taichung) || []), shuangbei: new Set((obj && obj.shuangbei) || []) };

@@ -193,7 +193,7 @@
    此網址同時用來讀取／儲存後台設定（與客人端 index.html 共用同一個網址）*/
 const GOOGLE_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbwfwpOEL4l_iqzXx0Ky9_J2l-HzFsHZD-nURQ8VRpGPrs_NYAN6u5RTtVE607RutPH6/exec";
 
-const adminConfig = { closedDates:new Set(), blockedSlots:{}, extendedDates:new Set(), taichungDates:new Set(), taichungRegionSlots:{} };
+const adminConfig = { closedDates:new Set(), blockedSlots:{}, extendedDates:new Set(), taichungDates:new Set(), taichungRegionSlots:{}, maxAdvanceDays:null };
 const adminView = { year:new Date().getFullYear(), month:new Date().getMonth(), selectedDate:null };
 const BUSINESS_START = 9*60, DEFAULT_BUSINESS_END = 13*60, EXTENDED_BUSINESS_END = 20*60;
 
@@ -355,6 +355,7 @@ async function loadSettings(){
         rs[d] = { shuangbei:new Set((obj&&obj.shuangbei)||[]), taichung:new Set((obj&&obj.taichung)||[]) };
       });
       adminConfig.taichungRegionSlots = rs;
+      adminConfig.maxAdvanceDays = (data.settings.maxAdvanceDays != null && data.settings.maxAdvanceDays !== '') ? Number(data.settings.maxAdvanceDays) : null;
     }
     setStatus('saved');
   }catch(err){ console.error('讀取設定失敗：', err); setStatus('error'); }
@@ -369,7 +370,8 @@ async function saveSettings(){
     extendedDates: Array.from(adminConfig.extendedDates),
     taichungDates: Array.from(adminConfig.taichungDates),
     blockedSlots: Object.fromEntries(Object.entries(adminConfig.blockedSlots).map(([k,v])=>[k, Array.from(v)])),
-    taichungRegionSlots: Object.fromEntries(Object.entries(adminConfig.taichungRegionSlots).map(([k,v])=>[k, { shuangbei:Array.from(v.shuangbei||[]), taichung:Array.from(v.taichung||[]) }]))
+    taichungRegionSlots: Object.fromEntries(Object.entries(adminConfig.taichungRegionSlots).map(([k,v])=>[k, { shuangbei:Array.from(v.shuangbei||[]), taichung:Array.from(v.taichung||[]) }])),
+    maxAdvanceDays: adminConfig.maxAdvanceDays
   };
   try{
     const res = await fetch(GOOGLE_SCRIPT_URL, {
@@ -1801,6 +1803,18 @@ function tplAdmin(){
     <p class="card-desc">點選日期後，可設定「台中服務日」、「整天不可預約」、「延長營業至20:00」，或個別關閉特定時段（例如公休日、已被電話預約的時段等）。設定會自動即時儲存。</p>
     ${!GOOGLE_SCRIPT_URL ? `<div class="admin-note">目前尚未連結 Google 試算表，這裡的設定只是示範，重新整理頁面就會消失，也不會反映到客人端頁面。請依照說明部署 Apps Script，並把網址貼到本檔案開頭的 GOOGLE_SCRIPT_URL。</div>` : ''}
 
+    <div class="toggle-row" style="flex-wrap:wrap;gap:10px;">
+      <div style="flex:1;min-width:200px;">
+        <div class="label">最多開放預約未來幾天</div>
+        <div class="sub">客人端只能預約「今天起算」這個天數以內的日期；超過的日期會顯示不開放。留空＝不限制。</div>
+      </div>
+      <div style="display:flex;align-items:center;gap:8px;">
+        <input type="number" id="admin-max-advance-input" min="0" step="1" placeholder="不限制" value="${adminConfig.maxAdvanceDays==null?'':adminConfig.maxAdvanceDays}" style="width:90px;padding:8px 10px;border-radius:9px;border:1.5px solid var(--line);font-size:14px;">
+        <span style="font-size:13px;color:var(--ink-soft);">天</span>
+        <button type="button" class="region-quick-btn" id="admin-max-advance-clear">不限制</button>
+      </div>
+    </div>
+
     <div class="cal-head">
       <button class="cal-nav" id="admin-cal-prev">‹ 上個月</button>
       <div class="mo">${adminView.year} 年 ${adminView.month+1} 月</div>
@@ -1935,6 +1949,17 @@ function renderBlockedList(){
   }).join('');
 }
 function bindAdmin(){
+  const maxAdvInput = document.getElementById('admin-max-advance-input');
+  if(maxAdvInput){ maxAdvInput.addEventListener('change', ()=>{
+    const v = maxAdvInput.value.trim();
+    adminConfig.maxAdvanceDays = v==='' ? null : Math.max(0, parseInt(v,10)||0);
+    render(); saveSettings();
+  }); }
+  const maxAdvClear = document.getElementById('admin-max-advance-clear');
+  if(maxAdvClear){ maxAdvClear.addEventListener('click', ()=>{
+    adminConfig.maxAdvanceDays = null;
+    render(); saveSettings();
+  }); }
   document.getElementById('admin-cal-prev').addEventListener('click', ()=>{ adminView.month--; if(adminView.month<0){adminView.month=11; adminView.year--;} render(); });
   document.getElementById('admin-cal-next').addEventListener('click', ()=>{ adminView.month++; if(adminView.month>11){adminView.month=0; adminView.year++;} render(); });
   document.getElementById('admin-cal-grid').addEventListener('click', e=>{
