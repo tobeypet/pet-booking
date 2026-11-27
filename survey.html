@@ -112,6 +112,7 @@
   .week col.c-slot{width:72px;}
   .week thead th{font-size:15px;color:var(--ink);padding-bottom:6px;}
   .week thead th.wkend{color:var(--apricot-dark);}
+  .week thead th small.note{font-size:11px;font-weight:500;color:var(--ink-soft);margin-top:1px;}
   .week th.slot{position:sticky;left:0;z-index:1;background:var(--white);text-align:left;font-size:14px;color:var(--ink);white-space:nowrap;vertical-align:middle;}
   .week td{vertical-align:top;border-radius:10px;padding:6px;min-height:44px;}
   .week td.empty{background:var(--cream);}
@@ -366,8 +367,8 @@ async function submit(){
 
 /* ===== 統計結果（survey.html#results，給店家看，要輸入後台密碼） ===== */
 const DAYS = [
-  {d:1,t:'週一'},{d:2,t:'週二'},{d:3,t:'週三'},{d:4,t:'週四'},{d:5,t:'週五'},
-  {d:6,t:'週六',we:true},{d:7,t:'週日',we:true}
+  {d:1,t:'週一'},{d:2,t:'週二'},{d:3,t:'週三',note:'划龍舟'},{d:4,t:'週四'},{d:5,t:'週五'},
+  {d:6,t:'週六',we:true,note:'划龍舟'},{d:7,t:'週日',we:true}
 ];
 const SLOT_NAME = Object.fromEntries(SLOTS.map(x=>[x.v,x.t]));
 const res = { list:[], hl:'' };
@@ -447,7 +448,7 @@ function renderResults(){
   const table = `
     <div class="tbl-wrap"><table class="week">
       <colgroup><col class="c-slot">${DAYS.map(()=>'<col>').join('')}</colgroup>
-      <thead><tr><th class="slot"></th>${DAYS.map(D=>`<th class="${D.we?'wkend':''}">${D.t}</th>`).join('')}</tr></thead>
+      <thead><tr><th class="slot"></th>${DAYS.map(D=>`<th class="${D.we?'wkend':''}">${D.t}${D.note?`<small class="note">${D.note}</small>`:''}</th>`).join('')}</tr></thead>
       <tbody>${SLOTS.map((S,si)=>`
         <tr><th class="slot">${S.t}<small>${S.s}</small></th>
         ${DAYS.map((D,di)=>{
