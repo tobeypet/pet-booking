@@ -651,10 +651,15 @@ async function loadAvailability(){
 
 /* ================= service durations ================= */
 const SERVICE_DEF = {
-  grooming: { name:'美容', rules:{ cat:{duration:120,label:'貓咪美容'}, dogLong:{duration:120,label:'長毛狗美容'}, dogShort:{duration:120,label:'短毛狗美容'} } },
-  bath: { name:'洗澡', rules:{ cat:{duration:60,label:'貓咪洗澡'}, dogLong:{duration:90,label:'長毛狗洗澡'}, dogShort:{duration:60,label:'短毛狗洗澡'} } },
-  nail: { name:'剪指甲', rules:{ cat:{duration:30,label:'貓咪剪指甲'}, dogLong:{duration:30,label:'狗狗剪指甲'}, dogShort:{duration:30,label:'狗狗剪指甲'} } }
+  grooming: { name:'美容', rules:{ cat:{duration:120,label:'貓美容'}, dogLong:{duration:120,label:'狗美容'}, dogShort:{duration:120,label:'狗美容'} } },
+  bath: { name:'洗澡', rules:{ cat:{duration:60,label:'貓洗澡'}, dogLong:{duration:90,label:'狗洗澡'}, dogShort:{duration:60,label:'狗洗澡'} } },
+  nail: { name:'剪指甲', rules:{ cat:{duration:30,label:'貓剪指甲'}, dogLong:{duration:30,label:'狗剪指甲'}, dogShort:{duration:30,label:'狗剪指甲'} } }
 };
+// 服務項目顯示文字：動物＋服務名稱，狗狗美容／洗澡才在後面加註毛量（濃密／正常偏少），剪指甲不分毛量所以不加註
+function buildServiceLabel(r, s){
+  const showHairNote = s.category !== 'nail' && s.hairLength;
+  return r.label + (showHairNote ? '（' + (s.hairLength==='long'?'濃密':'正常/偏少') + '）' : '');
+}
 // 算單一寵物的服務時長（s = {category, animalType, hairLength}）
 function computeDurationFor(s){
   if(!s.category || !s.animalType) return null;
@@ -678,7 +683,7 @@ function ensurePetSvc(petId, defaultSpecies, defaultHairLength){
 function updatePetSvc(petId){
   const s = state.petServices[petId];
   const r = computeDurationFor(s);
-  if(r){ s.duration = r.duration; s.label = r.label + '（' + SERVICE_DEF[s.category].name + '）'; }
+  if(r){ s.duration = r.duration; s.label = buildServiceLabel(r, s); }
   else { s.duration = 0; s.label = ''; }
   updateAggregateService();
 }
@@ -1539,7 +1544,7 @@ function updateMultiDayDuration(){
   let r = null;
   if(s.category && s.animalType==='cat') r = SERVICE_DEF[s.category].rules.cat;
   else if(s.category && s.animalType==='dog' && s.hairLength) r = s.hairLength==='long' ? SERVICE_DEF[s.category].rules.dogLong : SERVICE_DEF[s.category].rules.dogShort;
-  if(r){ s.duration = r.duration; s.label = r.label + '（' + SERVICE_DEF[s.category].name + '）'; }
+  if(r){ s.duration = r.duration; s.label = buildServiceLabel(r, s); }
   else { s.duration = 0; s.label = ''; }
 }
 function applyPetSpeciesToMultiDayService(pet){
@@ -2562,7 +2567,7 @@ function bindStep1(){
 function updateNewCustomerDuration(){
   const s = state.newCustomerService;
   const r = computeDurationFor(s);
-  if(r){ s.duration = r.duration; s.label = r.label + '（' + SERVICE_DEF[s.category].name + '）'; }
+  if(r){ s.duration = r.duration; s.label = buildServiceLabel(r, s); }
   else { s.duration = 0; s.label=''; }
   // 客人端選時段用的日曆/時段邏輯共用 state.service，這裡同步一份給它讀
   state.service = { category: s.category, duration: s.duration, label: s.label };

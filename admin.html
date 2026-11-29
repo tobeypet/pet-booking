@@ -288,8 +288,8 @@ function isSlotBlockedForBooking(dateStr, startMin, durationMin){
 }
 
 const SERVICE_DEF = {
-  grooming: { name:'美容', rules:{ cat:{duration:120,label:'貓咪美容'}, dogLong:{duration:120,label:'長毛狗美容'}, dogShort:{duration:120,label:'短毛狗美容'} } },
-  bath: { name:'洗澡', rules:{ cat:{duration:120,label:'貓咪洗澡'}, dogLong:{duration:90,label:'長毛狗洗澡'}, dogShort:{duration:60,label:'短毛狗洗澡'} } },
+  grooming: { name:'美容', rules:{ cat:{duration:120,label:'貓美容'}, dogLong:{duration:120,label:'狗美容'}, dogShort:{duration:120,label:'狗美容'} } },
+  bath: { name:'洗澡', rules:{ cat:{duration:120,label:'貓洗澡'}, dogLong:{duration:90,label:'狗洗澡'}, dogShort:{duration:60,label:'狗洗澡'} } },
   walk: { name:'散步', flatUnit:30 },
   homecare: { name:'到府照顧', flatUnit:30 },
   nail: { name:'剪指甲', flatUnit:30 }
@@ -1311,9 +1311,11 @@ function updateNBDuration(){
   const cat = newBookingState.service.category;
   if(r){
     newBookingState.service.duration = r.duration;
-    newBookingState.service.label = (FLAT_SERVICES.includes(cat) || cat==='other')
+    // 服務項目顯示文字：美容／洗澡才在動物＋服務名稱後面加註毛量（濃密／正常偏少），散步、到府照顧、剪指甲、其他不分毛量不用加註
+    const hairLength = newBookingState.service.hairLength;
+    newBookingState.service.label = (FLAT_SERVICES.includes(cat) || cat==='other' || !hairLength)
       ? r.label
-      : (r.label + '（' + SERVICE_DEF[cat].name + '）');
+      : (r.label + '（' + (hairLength==='long'?'濃密':'正常/偏少') + '）');
   } else { newBookingState.service.duration = 0; newBookingState.service.label = ''; }
 }
 function tplNewBooking(){
