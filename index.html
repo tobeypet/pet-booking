@@ -784,7 +784,7 @@ const SERVICE_DEF = {
 // 服務項目顯示文字：動物＋服務名稱，狗狗美容／洗澡才在後面加註毛量（濃密／正常偏少），剪指甲不分毛量所以不加註
 function buildServiceLabel(r, s){
   const showHairNote = s.category !== 'nail' && s.hairLength;
-  return r.label + (showHairNote ? '（' + (s.hairLength==='long'?'濃密':'正常/偏少') + '）' : '');
+  return r.label + (showHairNote ? '（' + (s.hairLength==='long'?'濃密':'正常') + '）' : '');
 }
 // 算單一寵物的服務時長（s = {category, animalType, hairLength}）
 function computeDurationFor(s){
