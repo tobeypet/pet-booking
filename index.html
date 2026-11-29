@@ -65,6 +65,7 @@
   .brand-sub{font-size:12.5px;color:var(--ink-soft);letter-spacing:1px;margin-top:2px;}
 
   .progress{display:flex;justify-content:space-between;margin-bottom:26px;position:relative;padding:0 4px;}
+  .progress.home-mini-row{align-items:flex-end;min-height:46px;}
   .progress::before{content:"";position:absolute;top:16px;left:28px;right:28px;height:2px;background:var(--line);z-index:0;}
   .step-dot{position:relative;z-index:1;display:flex;flex-direction:column;align-items:center;gap:6px;cursor:default;flex:1;}
   .step-dot.clickable{cursor:pointer;}
@@ -851,6 +852,7 @@ const custView = { year:new Date().getFullYear(), month:new Date().getMonth() };
 function render(){
   const card = document.getElementById('card');
   updateBrandLogo();
+  document.getElementById('progress').className = 'progress';
   if(state.mode === 'landing'){
     document.getElementById('progress').innerHTML = '';
     card.innerHTML = tplLanding();
@@ -866,6 +868,7 @@ function render(){
   if(state.mode === 'multiDay'){
     const progressEl = document.getElementById('progress');
     const onlyHasPrevStepBtn = ['service','dates','review'].includes(multiDayState.step);
+    progressEl.className = 'progress' + (onlyHasPrevStepBtn ? ' home-mini-row' : '');
     progressEl.innerHTML = onlyHasPrevStepBtn ? tplHomeMiniBtn() : '';
     if(onlyHasPrevStepBtn) bindHomeMiniBtn(resetMultiDayState);
     card.innerHTML = tplMultiDay();
