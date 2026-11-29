@@ -400,10 +400,11 @@ function resetMultiDayState(){
   multiDayState.results = [];
 }
 
-const lookupBookingsState = { code:'', customer:null, bookings:[], error:'' };
+const lookupBookingsState = { code:'', customer:null, bookings:[], error:'', editPetId:null, editDraft:null, editError:'' };
 function resetLookupBookingsState(){
   lookupBookingsState.code = ''; lookupBookingsState.customer = null;
   lookupBookingsState.bookings = []; lookupBookingsState.error = '';
+  lookupBookingsState.editPetId = null; lookupBookingsState.editDraft = null; lookupBookingsState.editError = '';
 }
 
 const rescheduleState = {
@@ -1027,7 +1028,7 @@ function tplLanding(){
       <button type="button" id="toMultiDay" class="landing-cta"><i class="ti ti-calendar-plus" aria-hidden="true"></i><span>一次約多天</span></button>
     </div>
     <div class="landing-cta-grid secondary">
-      <button type="button" id="toLookupBookings" class="landing-cta small"><i class="ti ti-search" aria-hidden="true"></i><span>查詢預約記錄</span></button>
+      <button type="button" id="toLookupBookings" class="landing-cta small"><i class="ti ti-search" aria-hidden="true"></i><span>查詢預約記錄／編輯資料</span></button>
       <button type="button" id="toRegister" class="landing-cta small"><i class="ti ti-user-plus" aria-hidden="true"></i><span>先建立個人資料</span></button>
     </div>
   `;
@@ -1817,15 +1818,60 @@ function bindMultiDayDone(){
   });
 }
 
-/* ================= 查詢預約記錄 ================= */
+/* ================= 查詢預約記錄／編輯寵物資料 ================= */
+function tplLbEditPetForm(pet){
+  const d = lookupBookingsState.editDraft || pet;
+  return `
+    <div class="addon-panel no-export" id="lbep-panel" style="margin-bottom:10px;">
+      <div class="row2">
+        <div class="field"><label>寵物名稱</label><input type="text" id="lbep-name" value="${esc(d.name)}"></div>
+        <div class="field"><label>寵物品種</label><input type="text" id="lbep-breed" value="${esc(d.breed)}"></div>
+      </div>
+      <div class="field">
+        <label>寵物類別 <span class="hint">(選填)</span></label>
+        <div class="choice-row" id="lbep-species-row">
+          <div class="choice-pill ${d.species==='cat'?'active':''}" data-a="cat">貓咪</div>
+          <div class="choice-pill ${d.species==='dog'?'active':''}" data-a="dog">狗狗</div>
+        </div>
+      </div>
+      ${d.species==='dog' ? `
+      <div class="field">
+        <label>毛長類型 <span class="hint">(選填)</span></label>
+        <div class="choice-row" id="lbep-hair-row">
+          <div class="choice-pill ${d.hairLength==='long'?'active':''}" data-h="long">毛量濃密</div>
+          <div class="choice-pill ${d.hairLength==='short'?'active':''}" data-h="short">毛量正常</div>
+        </div>
+      </div>` : ''}
+      <div class="row2">
+        <div class="field"><label>年齡 <span class="hint">(選填)</span></label><input type="number" min="0" step="0.5" id="lbep-age" value="${esc(d.age)}"></div>
+        <div class="field"><label>體重 <span class="hint">(選填)</span></label><input type="number" min="0" step="0.1" id="lbep-weight" value="${esc(d.weight)}"></div>
+      </div>
+      <div class="field"><label>寵物個性 <span class="hint">(選填)</span></label><textarea id="lbep-personality">${esc(d.personality)}</textarea></div>
+      <div class="field"><label>健康狀況 <span class="hint">(選填)</span></label><textarea id="lbep-health">${esc(d.health)}</textarea></div>
+      <div class="field">
+        <label>寵物照片 <span class="hint">(選填，重新選擇就會換成新照片)</span></label>
+        <div class="photo-upload">
+          <div class="photo-preview" id="lbep-photo-preview">${d.photoDraft || d.photoUrl ? `<img src="${d.photoDraft || d.photoUrl}">` : svgPaw()}</div>
+          <label class="upload-btn" for="lbep-photo">選擇照片</label>
+          <input type="file" id="lbep-photo" accept="image/*">
+        </div>
+      </div>
+      <div class="err" id="lbep-err" style="display:${lookupBookingsState.editError?'block':'none'};">${lookupBookingsState.editError||''}</div>
+      <div class="actions" style="margin-top:6px;">
+        <button class="btn btn-ghost" id="lbepCancelBtn" style="flex:0 0 100px;">取消</button>
+        <button class="btn btn-primary" id="lbepSaveBtn" style="flex:1;">儲存修改</button>
+      </div>
+    </div>
+  `;
+}
 function tplLookupBookings(){
   if(rescheduleState.active) return tplReschedule();
   const s = lookupBookingsState;
   const todayStr = fmtDate(new Date());
   const upcomingBookings = s.bookings.filter(b => b.date >= todayStr);
   return `
-    <h2 class="card-title">查詢預約記錄</h2>
-    <p class="card-desc">輸入您的專屬代碼，查詢即將到來的預約狀態。</p>
+    <h2 class="card-title">查詢預約記錄／編輯資料</h2>
+    <p class="card-desc">輸入您的專屬代碼，查詢即將到來的預約狀態，也可以在下面直接編輯寵物資料。</p>
     <div class="field"><label>專屬代碼</label><input type="text" id="lb-code" placeholder="例如 C1A2B3" value="${esc(s.code)}"></div>
     <div class="err" id="lb-err" style="display:${s.error?'block':'none'};">${s.error||''}</div>
     <div class="actions"><button class="btn btn-ghost" id="lbBackLanding" style="flex:0 0 100px;">返回</button><button class="btn btn-primary" id="lbSearchBtn" style="flex:1;">查詢</button></div>
@@ -1837,7 +1883,9 @@ function tplLookupBookings(){
         <div class="masked-card">
           <h4>${esc(s.customer.ownerName)} 的預約記錄</h4>
           ${(s.customer.pets && s.customer.pets.length) ? s.customer.pets.map(p=>`
-            <div class="review-line"><span class="k">${esc(p.name)}</span><span class="v">${esc(p.breed)}${petPackageBadge(p)}</span></div>
+            ${s.editPetId===p.id ? tplLbEditPetForm(p) : `
+            <div class="review-line"><span class="k">${esc(p.name)}</span><span class="v">${esc(p.breed)}${petPackageBadge(p)} <button type="button" class="no-export" data-edit-pet="${esc(p.id)}" style="font-size:12px;color:var(--pine);text-decoration:underline;background:none;border:none;cursor:pointer;padding:0;">編輯</button></span></div>
+            `}
           `).join('') : `<div class="review-line"><span class="k">寵物</span><span class="v">${esc(s.customer.petName)}（${esc(s.customer.petBreed)}）</span></div>`}
         </div>
         ${upcomingBookings.length===0 ? `<div class="empty-note">目前沒有即將到來的預約記錄。</div>` : upcomingBookings.map(b=>{
@@ -1882,6 +1930,17 @@ function bindLookupBookings(){
       errEl.style.display = 'block';
     }
   });
+  document.querySelectorAll('[data-edit-pet]').forEach(el=>{
+    el.addEventListener('click', ()=>{
+      const pet = (lookupBookingsState.customer.pets||[]).find(p=>p.id===el.dataset.editPet);
+      if(!pet) return;
+      lookupBookingsState.editPetId = pet.id;
+      lookupBookingsState.editDraft = { name:pet.name||'', breed:pet.breed||'', species:pet.species||'', hairLength:pet.hairLength||'', age:pet.age||'', weight:pet.weight||'', personality:pet.personality||'', health:pet.health||'', photoUrl:pet.photoUrl||'', photoDraft:null };
+      lookupBookingsState.editError = '';
+      render();
+    });
+  });
+  bindLbEditPetForm();
   document.querySelectorAll('[data-reschedule]').forEach(el=>{
     el.addEventListener('click', ()=>{
       resetRescheduleState();
@@ -1939,6 +1998,81 @@ function bindLookupBookings(){
       }
     });
   }
+}
+// 客人在「查詢預約記錄／編輯資料」頁面，點某隻寵物旁的「編輯」後跳出的小表單——跟新增寵物（np-）那組欄位同一套邏輯，
+// 只是改成寫回 editDraft，儲存時呼叫後端新的 updatePetSelf，不需要後台密碼（知道自己的專屬代碼就算驗證過身分）。
+function bindLbEditPetForm(){
+  const panel = document.getElementById('lbep-panel');
+  if(!panel) return;
+  const speciesRow = document.getElementById('lbep-species-row');
+  if(speciesRow) speciesRow.addEventListener('click', e=>{
+    const pill = e.target.closest('.choice-pill'); if(!pill) return;
+    lookupBookingsState.editDraft.species = (lookupBookingsState.editDraft.species===pill.dataset.a) ? '' : pill.dataset.a;
+    if(lookupBookingsState.editDraft.species!=='dog') lookupBookingsState.editDraft.hairLength = '';
+    render();
+  });
+  const hairRow = document.getElementById('lbep-hair-row');
+  if(hairRow) hairRow.addEventListener('click', e=>{
+    const pill = e.target.closest('.choice-pill'); if(!pill) return;
+    lookupBookingsState.editDraft.hairLength = (lookupBookingsState.editDraft.hairLength===pill.dataset.h) ? '' : pill.dataset.h;
+    render();
+  });
+  const photoInput = document.getElementById('lbep-photo');
+  if(photoInput) photoInput.addEventListener('change', e=>{
+    const file = e.target.files[0]; if(!file) return;
+    const reader = new FileReader();
+    reader.onload = async ()=>{
+      const compressed = await compressImage(reader.result);
+      lookupBookingsState.editDraft.photoDraft = compressed;
+      document.getElementById('lbep-photo-preview').innerHTML = `<img src="${compressed}">`;
+    };
+    reader.readAsDataURL(file);
+  });
+  const cancelBtn = document.getElementById('lbepCancelBtn');
+  if(cancelBtn) cancelBtn.addEventListener('click', ()=>{
+    lookupBookingsState.editPetId = null;
+    lookupBookingsState.editDraft = null;
+    lookupBookingsState.editError = '';
+    render();
+  });
+  const saveBtn = document.getElementById('lbepSaveBtn');
+  if(saveBtn) saveBtn.addEventListener('click', async ()=>{
+    const d = lookupBookingsState.editDraft;
+    d.name = document.getElementById('lbep-name').value.trim();
+    d.breed = document.getElementById('lbep-breed').value.trim();
+    d.age = document.getElementById('lbep-age').value.trim();
+    d.weight = document.getElementById('lbep-weight').value.trim();
+    d.personality = document.getElementById('lbep-personality').value.trim();
+    d.health = document.getElementById('lbep-health').value.trim();
+    const errEl = document.getElementById('lbep-err');
+    if(!d.name){ lookupBookingsState.editError='請填寫寵物名稱。'; errEl.textContent=lookupBookingsState.editError; errEl.style.display='block'; return; }
+    if(!GOOGLE_SCRIPT_URL){ lookupBookingsState.editError='目前尚未連結試算表，無法儲存。'; errEl.textContent=lookupBookingsState.editError; errEl.style.display='block'; return; }
+    lookupBookingsState.editError = '';
+    errEl.style.display = 'none';
+    saveBtn.disabled = true; saveBtn.textContent = '儲存中...';
+    try{
+      const res = await fetch(GOOGLE_SCRIPT_URL, {
+        method:'POST', headers:{ 'Content-Type':'text/plain;charset=utf-8' },
+        body: JSON.stringify({
+          action:'updatePetSelf', customerCode: lookupBookingsState.customer.customerCode, petId: lookupBookingsState.editPetId,
+          petName:d.name, petBreed:d.breed, petSpecies:d.species||'', petHairLength:d.hairLength||'',
+          petAge:d.age, petWeight:d.weight, petPersonality:d.personality, petHealth:d.health,
+          petPhoto: d.photoDraft || ''
+        })
+      });
+      const result = await res.json();
+      if(!result.success) throw new Error(result.error || '儲存失敗');
+      lookupBookingsState.editPetId = null;
+      lookupBookingsState.editDraft = null;
+      await refreshLookupBookings();
+      render();
+    }catch(err){
+      saveBtn.disabled = false; saveBtn.textContent = '儲存修改';
+      // 跟新增客人／建立資料那兩處一樣，這裡要照樣顯示後端回來的 err.message，不能蓋成通用訊息
+      lookupBookingsState.editError = err.message || '儲存失敗，請確認網路連線後再試一次。';
+      render();
+    }
+  });
 }
 function openImageFallback(dataUrl){
   try{
