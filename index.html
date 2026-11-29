@@ -1537,6 +1537,7 @@ function bindMultiDayCode(){
       const res = await fetch(GOOGLE_SCRIPT_URL + '?action=lookupByCode&code=' + encodeURIComponent(code));
       const data = await res.json();
       if(!data.success) throw new Error(data.error || '找不到這個代碼');
+      if(multiDayState.lookupCode !== code) return; // 這段時間代碼欄位又被改過／查了別的，這筆已經過期的回應不能再套用
       multiDayState.lookupResult = data.customer;
       render();
     }catch(err){
@@ -2112,6 +2113,7 @@ function bindLookupBookings(){
       const res = await fetch(GOOGLE_SCRIPT_URL + '?action=getBookingsByCode&code=' + encodeURIComponent(code));
       const data = await res.json();
       if(!data.success) throw new Error(data.error || '查無資料');
+      if(lookupBookingsState.code !== code) return; // 這段時間代碼欄位又被改過／查了別的，這筆已經過期的回應不能再套用（避免慢回應晚到時蓋掉目前畫面上別人的資料）
       lookupBookingsState.customer = data.customer;
       lookupBookingsState.bookings = data.bookings || [];
       render();
@@ -2429,10 +2431,11 @@ function bindReschedule(){
 }
 async function refreshLookupBookings(){
   if(!GOOGLE_SCRIPT_URL || !lookupBookingsState.code) return;
+  const codeAtRequestTime = lookupBookingsState.code;
   try{
-    const res = await fetch(GOOGLE_SCRIPT_URL + '?action=getBookingsByCode&code=' + encodeURIComponent(lookupBookingsState.code));
+    const res = await fetch(GOOGLE_SCRIPT_URL + '?action=getBookingsByCode&code=' + encodeURIComponent(codeAtRequestTime));
     const data = await res.json();
-    if(data.success){
+    if(data.success && lookupBookingsState.code === codeAtRequestTime){
       lookupBookingsState.customer = data.customer;
       lookupBookingsState.bookings = data.bookings || [];
     }
@@ -2481,6 +2484,7 @@ function bindCodeEntry(){
       const res = await fetch(GOOGLE_SCRIPT_URL + '?action=lookupByCode&code=' + encodeURIComponent(code));
       const data = await res.json();
       if(!data.success) throw new Error(data.error || '找不到這個代碼');
+      if(codeEntryState.code !== code) return; // 這段時間代碼欄位又被改過／查了別的，這筆已經過期的回應不能再套用
       codeEntryState.result = data.customer;
       render();
     }catch(err){
@@ -2881,6 +2885,7 @@ function bindStep2(){
         const res = await fetch(GOOGLE_SCRIPT_URL + '?action=lookupByCode&code=' + encodeURIComponent(code));
         const data = await res.json();
         if(!data.success) throw new Error(data.error || '找不到這個代碼');
+        if(state.lookupCode !== code) return; // 這段時間代碼欄位又被改過／查了別的，這筆已經過期的回應不能再套用
         state.lookupResult = data.customer;
         render();
       }catch(err){
