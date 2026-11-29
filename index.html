@@ -421,6 +421,7 @@ function resetLookupBookingsState(){
   lookupBookingsState.code = ''; lookupBookingsState.customer = null;
   lookupBookingsState.bookings = []; lookupBookingsState.error = '';
   lookupBookingsState.editPetId = null; lookupBookingsState.editDraft = null; lookupBookingsState.editError = '';
+  lookupBookingsState.editCustomerCode = null;
 }
 
 const rescheduleState = {
@@ -2105,6 +2106,7 @@ function bindLookupBookings(){
     const errEl = document.getElementById('lb-err');
     errEl.style.display = 'none';
     if(!code){ errEl.textContent='請輸入代碼。'; errEl.style.display='block'; return; }
+    if(lookupBookingsState.editPetId){ errEl.textContent='請先儲存或取消目前正在編輯的寵物資料，再查詢別的代碼。'; errEl.style.display='block'; return; }
     lookupBookingsState.code = code;
     if(!GOOGLE_SCRIPT_URL){ errEl.textContent='目前尚未連結試算表，無法查詢。'; errEl.style.display='block'; return; }
     const btn = document.getElementById('lbSearchBtn');
@@ -2128,6 +2130,9 @@ function bindLookupBookings(){
       const pet = (lookupBookingsState.customer.pets||[]).find(p=>p.id===el.dataset.editPet);
       if(!pet) return;
       lookupBookingsState.editPetId = pet.id;
+      // 把「正在編輯的是哪個客戶代碼」釘住，之後儲存一律用這個，不要用當下畫面上的 lookupBookingsState.customer——
+      // 避免編輯過程中如果又查了別的代碼、畫面資料被換掉，結果儲存時誤存到別人的資料
+      lookupBookingsState.editCustomerCode = lookupBookingsState.customer.customerCode;
       lookupBookingsState.editDraft = { name:pet.name||'', breed:pet.breed||'', species:pet.species||'', hairLength:pet.hairLength||'', colorVariant:pet.colorVariant||'', age:pet.age||'', weight:pet.weight||'', personality:pet.personality||'', health:pet.health||'', photoUrl:pet.photoUrl||'', photoDraft:null };
       lookupBookingsState.editError = '';
       render();
@@ -2233,6 +2238,7 @@ function bindLbEditPetForm(){
     lookupBookingsState.editPetId = null;
     lookupBookingsState.editDraft = null;
     lookupBookingsState.editError = '';
+    lookupBookingsState.editCustomerCode = null;
     render();
   });
   const saveBtn = document.getElementById('lbepSaveBtn');
@@ -2254,7 +2260,7 @@ function bindLbEditPetForm(){
       const res = await fetch(GOOGLE_SCRIPT_URL, {
         method:'POST', headers:{ 'Content-Type':'text/plain;charset=utf-8' },
         body: JSON.stringify({
-          action:'updatePetSelf', customerCode: lookupBookingsState.customer.customerCode, petId: lookupBookingsState.editPetId,
+          action:'updatePetSelf', customerCode: lookupBookingsState.editCustomerCode, petId: lookupBookingsState.editPetId,
           petName:d.name, petBreed:d.breed, petSpecies:d.species||'', petHairLength:d.hairLength||'', petColorVariant:d.colorVariant||'',
           petAge:d.age, petWeight:d.weight, petPersonality:d.personality, petHealth:d.health,
           petPhoto: d.photoDraft || ''
@@ -2264,6 +2270,7 @@ function bindLbEditPetForm(){
       if(!result.success) throw new Error(result.error || '儲存失敗');
       lookupBookingsState.editPetId = null;
       lookupBookingsState.editDraft = null;
+      lookupBookingsState.editCustomerCode = null;
       await refreshLookupBookings();
       render();
     }catch(err){
