@@ -1308,7 +1308,9 @@ function bindRegister(){
       render();
     }catch(err){
       btn.disabled = false; btn.textContent = '建立資料';
-      errEl.textContent = '建立失敗，請確認網路連線後再試一次。';
+      // 後端現在會對「同一支電話已經建過客人」這種情況回傳明確的錯誤訊息（含既有客戶代碼），
+      // 這裡要照樣顯示 err.message，不能整個蓋成通用的「請確認網路連線」，不然客人看不出是重複資料
+      errEl.textContent = err.message || '建立失敗，請確認網路連線後再試一次。';
       errEl.style.display = 'block';
       console.error('建立客人資料失敗：', err);
     }
