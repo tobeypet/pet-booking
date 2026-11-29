@@ -2124,8 +2124,8 @@ function tplCodeEntry(){
         <div class="review-line"><span class="k">地區</span><span class="v">${esc(extractCityDistrict(r.address))}</span></div>
       </div>
       <div class="actions">
-        <button class="btn btn-ghost" id="ceNotMe">不是我</button>
-        <button class="btn btn-primary" id="ceConfirmMe">對，是我，繼續</button>
+        <button class="btn btn-ghost" id="ceNotMe">返回</button>
+        <button class="btn btn-primary" id="ceConfirmMe">正確，下一步</button>
       </div>
     ` : `
       <div class="empty-note" style="text-align:left;margin-top:16px;">還沒有專屬代碼嗎？可以回首頁點「先建立個人資料」建立一組。</div>
@@ -2489,8 +2489,8 @@ function tplReturning(){
       <div class="review-line"><span class="k">地區</span><span class="v">${esc(extractCityDistrict(r.address))}</span></div>
     </div>
     <div class="actions">
-      <button class="btn btn-ghost" id="notMeBtn">不是我</button>
-      <button class="btn btn-primary" id="confirmMeBtn">對，是我，繼續</button>
+      <button class="btn btn-ghost" id="notMeBtn">返回</button>
+      <button class="btn btn-primary" id="confirmMeBtn">正確，下一步</button>
     </div>
     ` : ''}
   `;
