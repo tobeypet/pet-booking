@@ -179,6 +179,15 @@
   .slot.taken{background:#E4EAF2;color:#9FB0C4;cursor:not-allowed;text-decoration:line-through;}
   .empty-note{font-size:13px;color:var(--ink-soft);background:var(--cream);border-radius:10px;padding:14px;text-align:center;}
 
+  /* 查詢預約記錄／編輯資料：左邊一條橘色的線把每個區塊串起來，查詢成功後線會慢慢往下延伸，底下的區塊一個一個淡入，看起來比較活潑 */
+  .tl{position:relative;}
+  .tl::before{content:"";position:absolute;top:6px;left:9px;width:2px;background:var(--apricot);border-radius:2px;height:0;transition:height .8s cubic-bezier(.3,0,.25,1);}
+  .tl.tl-grown::before{height:calc(100% - 12px);}
+  .tl-item{position:relative;padding-left:32px;margin-bottom:18px;opacity:0;animation:tlFadeIn .5s ease forwards;}
+  .tl-item:last-child{margin-bottom:0;}
+  .tl-dot{position:absolute;left:0;top:3px;width:16px;height:16px;border-radius:50%;background:var(--apricot);box-shadow:0 0 0 4px #fff;}
+  @keyframes tlFadeIn{from{opacity:0;transform:translateY(10px);}to{opacity:1;transform:translateY(0);}}
+
   .review-block{background:var(--cream);border-radius:14px;padding:16px;margin-bottom:14px;}
   .review-block h4{margin:0 0 10px;font-size:12.5px;color:var(--apricot-dark);letter-spacing:1px;font-weight:700;}
   .review-line{display:flex;justify-content:space-between;gap:10px;padding:6px 0;font-size:13.5px;border-bottom:1px dashed var(--line);}
@@ -1877,34 +1886,49 @@ function tplLookupBookings(){
   return `
     <h2 class="card-title">查詢預約記錄／編輯資料</h2>
     <p class="card-desc">輸入您的專屬代碼，查詢即將到來的預約狀態，也可以在下面直接編輯寵物資料。</p>
-    <div class="field"><label>專屬代碼</label><input type="text" id="lb-code" placeholder="例如 C1A2B3" value="${esc(s.code)}"></div>
-    <div class="err" id="lb-err" style="display:${s.error?'block':'none'};">${s.error||''}</div>
-    <div class="actions"><button class="btn btn-ghost" id="lbBackLanding" style="flex:0 0 100px;">返回</button><button class="btn btn-primary" id="lbSearchBtn" style="flex:1;">查詢</button></div>
+    <div class="tl" id="lb-code-tl">
+      <div class="tl-item">
+        <div class="tl-dot"></div>
+        <div class="field"><label>專屬代碼</label><input type="text" id="lb-code" placeholder="例如 C1A2B3" value="${esc(s.code)}"></div>
+        <div class="err" id="lb-err" style="display:${s.error?'block':'none'};">${s.error||''}</div>
+        <div class="actions"><button class="btn btn-ghost" id="lbBackLanding" style="flex:0 0 100px;">返回</button><button class="btn btn-primary" id="lbSearchBtn" style="flex:1;">查詢</button></div>
+      </div>
+    </div>
     ${s.customer ? `
       <div id="lb-export-area" style="background:#FFFFFF;padding:16px;border-radius:14px;">
         <div style="text-align:center;margin-bottom:14px;">
           <div style="font-family:'Baloo 2','Noto Sans TC',sans-serif;font-weight:800;font-size:16px;color:var(--pine);">毛孩預約 · 預約記錄</div>
         </div>
-        <div class="masked-card">
-          <h4>${esc(s.customer.ownerName)} 的預約記錄</h4>
-          ${(s.customer.pets && s.customer.pets.length) ? s.customer.pets.map(p=>`
-            ${s.editPetId===p.id ? tplLbEditPetForm(p) : `
-            <div class="review-line"><span class="k">${esc(p.name)}</span><span class="v">${esc(p.breed)}${petPackageBadge(p)} <button type="button" class="no-export" data-edit-pet="${esc(p.id)}" style="font-size:12px;color:var(--pine);text-decoration:underline;background:none;border:none;cursor:pointer;padding:0;">編輯</button></span></div>
-            `}
-          `).join('') : `<div class="review-line"><span class="k">寵物</span><span class="v">${esc(s.customer.petName)}（${esc(s.customer.petBreed)}）</span></div>`}
-        </div>
-        ${upcomingBookings.length===0 ? `<div class="empty-note">目前沒有即將到來的預約記錄。</div>` : upcomingBookings.map(b=>{
-          const isFuture = b.date >= todayStr;
-          const dur = toMin(b.endTime) - toMin(b.time);
-          return `
-          <div class="review-block">
-            <div class="review-line"><span class="k">日期時段</span><span class="v">${esc(b.date)} ${esc(b.time)}–${esc(b.endTime)}</span></div>
-            ${b.sessionNumber ? `<div class="review-line"><span class="k">包月次數</span><span class="v">包月${b.packagePaid?'已付':'未付'}（第 ${b.sessionNumber} 次）</span></div>` : ''}
-            <div class="review-line"><span class="k">服務項目</span><span class="v">${esc(b.serviceLabel)}</span></div>
-            <div class="review-line"><span class="k">狀態</span><span class="v" style="color:${b.status==='已確認'?'var(--pine)':'var(--apricot-dark)'};">${esc(b.status)||'—'}</span></div>
-            ${isFuture ? `<div class="actions no-export" style="margin-top:10px;"><button class="btn btn-ghost" style="flex:1;padding:8px;font-size:12.5px;" data-reschedule="${esc(b.confirmCode)}" data-duration="${dur}" data-old-date="${esc(b.date)}" data-old-time="${esc(b.time)}">修改時段</button></div>` : ''}
+        <div class="tl" id="lb-records-tl">
+          <div class="tl-item" style="animation-delay:70ms;">
+            <div class="tl-dot"></div>
+            <div class="masked-card">
+              <h4>${esc(s.customer.ownerName)} 的預約記錄</h4>
+              ${(s.customer.pets && s.customer.pets.length) ? s.customer.pets.map(p=>`
+                ${s.editPetId===p.id ? tplLbEditPetForm(p) : `
+                <div class="review-line"><span class="k">${esc(p.name)}</span><span class="v">${esc(p.breed)}${petPackageBadge(p)} <button type="button" class="no-export" data-edit-pet="${esc(p.id)}" style="font-size:12px;color:var(--pine);text-decoration:underline;background:none;border:none;cursor:pointer;padding:0;">編輯</button></span></div>
+                `}
+              `).join('') : `<div class="review-line"><span class="k">寵物</span><span class="v">${esc(s.customer.petName)}（${esc(s.customer.petBreed)}）</span></div>`}
+            </div>
           </div>
-        `;}).join('')}
+          ${upcomingBookings.length===0 ? `
+          <div class="tl-item" style="animation-delay:180ms;"><div class="tl-dot"></div><div class="empty-note">目前沒有即將到來的預約記錄。</div></div>
+          ` : upcomingBookings.map((b,i)=>{
+            const isFuture = b.date >= todayStr;
+            const dur = toMin(b.endTime) - toMin(b.time);
+            return `
+            <div class="tl-item" style="animation-delay:${180+i*110}ms;">
+              <div class="tl-dot"></div>
+              <div class="review-block">
+                <div class="review-line"><span class="k">日期時段</span><span class="v">${esc(b.date)} ${esc(b.time)}–${esc(b.endTime)}</span></div>
+                ${b.sessionNumber ? `<div class="review-line"><span class="k">包月次數</span><span class="v">包月${b.packagePaid?'已付':'未付'}（第 ${b.sessionNumber} 次）</span></div>` : ''}
+                <div class="review-line"><span class="k">服務項目</span><span class="v">${esc(b.serviceLabel)}</span></div>
+                <div class="review-line"><span class="k">狀態</span><span class="v" style="color:${b.status==='已確認'?'var(--pine)':'var(--apricot-dark)'};">${esc(b.status)||'—'}</span></div>
+                ${isFuture ? `<div class="actions no-export" style="margin-top:10px;"><button class="btn btn-ghost" style="flex:1;padding:8px;font-size:12.5px;" data-reschedule="${esc(b.confirmCode)}" data-duration="${dur}" data-old-date="${esc(b.date)}" data-old-time="${esc(b.time)}">修改時段</button></div>` : ''}
+              </div>
+            </div>
+          `;}).join('')}
+        </div>
       </div>
       ${upcomingBookings.length>0 ? `<div class="actions"><button class="btn btn-primary" id="lbDownloadBtn" style="flex:1;">下載記錄圖片</button></div>` : ''}
     ` : ''}
@@ -1912,6 +1936,12 @@ function tplLookupBookings(){
 }
 function bindLookupBookings(){
   if(rescheduleState.active){ bindReschedule(); return; }
+  // 查到資料後，橘色的線要「慢慢」往下延伸把每個區塊連起來，不能一出現就是滿的，
+  // 所以先讓它用 height:0 畫到畫面上，等瀏覽器畫完這一刻，下一個影格再加 tl-grown 觸發 CSS transition
+  const recordsTl = document.getElementById('lb-records-tl');
+  if(recordsTl){
+    requestAnimationFrame(()=>{ requestAnimationFrame(()=>{ recordsTl.classList.add('tl-grown'); }); });
+  }
   document.getElementById('lbBackLanding').addEventListener('click', ()=>{ state.mode='landing'; resetLookupBookingsState(); render(); });
   document.getElementById('lbSearchBtn').addEventListener('click', async ()=>{
     const code = document.getElementById('lb-code').value.trim();
