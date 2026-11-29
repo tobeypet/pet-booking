@@ -663,10 +663,10 @@ function tplPetCard(pet){
         </div>
         ${d.species==='dog' ? `
         <div class="field">
-          <label>毛長</label>
+          <label>毛量</label>
           <div class="choice-row" id="pet-edit-hair-row">
-            <div class="choice-pill ${d.hairLength==='long'?'active':''}" data-h="long">長毛</div>
-            <div class="choice-pill ${d.hairLength==='short'?'active':''}" data-h="short">短毛</div>
+            <div class="choice-pill ${d.hairLength==='long'?'active':''}" data-h="long">濃密</div>
+            <div class="choice-pill ${d.hairLength==='short'?'active':''}" data-h="short">正常/偏少</div>
           </div>
         </div>` : ''}
         <div class="field"><label>年齡</label><input type="text" id="pet-edit-age" value="${esc(d.age)}"></div>
@@ -685,7 +685,7 @@ function tplPetCard(pet){
     <div class="info-card">
       <h4>${esc(pet.name)||'（未命名寵物）'}</h4>
       <div class="info-line"><span class="k">品種</span><span class="v">${esc(pet.breed)||'—'}</span></div>
-      <div class="info-line"><span class="k">物種／毛長</span><span class="v">${petSpeciesLabel(pet.species)}${pet.species==='dog'&&pet.hairLength?'／'+(pet.hairLength==='long'?'長毛':'短毛'):''}</span></div>
+      <div class="info-line"><span class="k">物種／毛量</span><span class="v">${petSpeciesLabel(pet.species)}${pet.species==='dog'&&pet.hairLength?'／'+(pet.hairLength==='long'?'濃密':'正常/偏少'):''}</span></div>
       <div class="info-line"><span class="k">年齡／體重</span><span class="v">${esc(pet.age)||'—'}／${esc(pet.weight)||'—'}</span></div>
       ${pet.personality ? `<div class="info-line"><span class="k">個性</span><span class="v">${esc(pet.personality)}</span></div>` : ''}
       ${pet.health ? `<div class="info-line"><span class="k">健康狀況</span><span class="v">${esc(pet.health)}</span></div>` : ''}
@@ -758,10 +758,10 @@ function tplAddPetBlock(){
       </div>
       ${d.species==='dog' ? `
       <div class="field">
-        <label>毛長</label>
+        <label>毛量</label>
         <div class="choice-row" id="pet-new-hair-row">
-          <div class="choice-pill ${d.hairLength==='long'?'active':''}" data-h="long">長毛</div>
-          <div class="choice-pill ${d.hairLength==='short'?'active':''}" data-h="short">短毛</div>
+          <div class="choice-pill ${d.hairLength==='long'?'active':''}" data-h="long">濃密</div>
+          <div class="choice-pill ${d.hairLength==='short'?'active':''}" data-h="short">正常/偏少</div>
         </div>
       </div>` : ''}
       <div class="field"><label>年齡</label><input type="text" id="pet-new-age" value="${esc(d.age)}"></div>
@@ -1399,7 +1399,7 @@ function tplNewBooking(){
 
     <div class="svc-grid" id="nb-svc-grid">
       <div class="svc-card ${s.category==='grooming'?'active':''}" data-svc="grooming"><div class="svc-name">美容</div><div class="svc-sub">貓／狗均約 2 小時</div></div>
-      <div class="svc-card ${s.category==='bath'?'active':''}" data-svc="bath"><div class="svc-name">洗澡</div><div class="svc-sub">依貓／狗與毛長，時間不同</div></div>
+      <div class="svc-card ${s.category==='bath'?'active':''}" data-svc="bath"><div class="svc-name">洗澡</div><div class="svc-sub">依貓／狗與毛量，時間不同</div></div>
       <div class="svc-card ${s.category==='walk'?'active':''}" data-svc="walk"><div class="svc-name">散步</div><div class="svc-sub">基本30分鐘，可加倍</div></div>
       <div class="svc-card ${s.category==='homecare'?'active':''}" data-svc="homecare"><div class="svc-name">到府照顧</div><div class="svc-sub">基本30分鐘，可加倍</div></div>
       <div class="svc-card ${s.category==='nail'?'active':''}" data-svc="nail"><div class="svc-name">剪指甲</div><div class="svc-sub">固定30分鐘</div></div>
@@ -1437,10 +1437,10 @@ function tplNewBooking(){
     </div>
     ${showDogHair ? `
     <div class="field">
-      <label>毛長類型</label>
+      <label>毛量</label>
       <div class="choice-row" id="nb-hair-row">
-        <div class="choice-pill ${s.hairLength==='long'?'active':''}" data-h="long">長毛</div>
-        <div class="choice-pill ${s.hairLength==='short'?'active':''}" data-h="short">短毛</div>
+        <div class="choice-pill ${s.hairLength==='long'?'active':''}" data-h="long">濃密</div>
+        <div class="choice-pill ${s.hairLength==='short'?'active':''}" data-h="short">正常/偏少</div>
       </div>
     </div>` : ''}
     `}
