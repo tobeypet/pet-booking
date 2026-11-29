@@ -33,6 +33,8 @@
   }
   .wrap{max-width:640px;margin:0 auto;position:relative;}
   .howto-btn{position:absolute;top:0;right:0;background:#FFFFFF;border:1.5px solid var(--line);color:var(--pine);font-size:12px;font-weight:700;padding:8px 13px;border-radius:999px;cursor:pointer;box-shadow:0 2px 6px rgba(46,104,88,0.1);}
+  .home-mini-btn{position:relative;z-index:2;display:inline-flex;align-items:center;gap:4px;background:#FFFFFF;border:1.5px solid var(--line);color:var(--pine);font-size:12px;font-weight:700;padding:6px 12px;border-radius:999px;cursor:pointer;box-shadow:0 2px 6px rgba(46,104,88,0.08);}
+  .home-mini-btn:active{opacity:0.75;}
   .howto-btn:hover{background:var(--sage-light);}
   .modal-overlay{position:fixed;inset:0;background:rgba(26,58,86,0.45);display:flex;align-items:center;justify-content:center;padding:20px;z-index:100;}
   .modal-overlay.hidden{display:none;}
@@ -862,7 +864,10 @@ function render(){
     return;
   }
   if(state.mode === 'multiDay'){
-    document.getElementById('progress').innerHTML = '';
+    const progressEl = document.getElementById('progress');
+    const onlyHasPrevStepBtn = ['service','dates','review'].includes(multiDayState.step);
+    progressEl.innerHTML = onlyHasPrevStepBtn ? tplHomeMiniBtn() : '';
+    if(onlyHasPrevStepBtn) bindHomeMiniBtn(resetMultiDayState);
     card.innerHTML = tplMultiDay();
     bindMultiDay();
     return;
@@ -1139,6 +1144,13 @@ function bindPetSelectScreen(){
     state.booking.date = null; state.booking.time = null;
     render();
   });
+}
+function tplHomeMiniBtn(){
+  return `<button type="button" class="home-mini-btn" id="homeMiniBtn"><i class="ti ti-home" aria-hidden="true"></i>返回主頁</button>`;
+}
+function bindHomeMiniBtn(resetFn){
+  const btn = document.getElementById('homeMiniBtn');
+  if(btn) btn.addEventListener('click', ()=>{ if(resetFn) resetFn(); state.mode='landing'; render(); });
 }
 function renderProgress(){
   const el = document.getElementById('progress');
