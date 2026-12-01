@@ -734,6 +734,7 @@ function tplPetPackageBlock(pet){
       <div class="info-line"><span class="k">服務內容</span><span class="v">${esc(pkg.serviceContent)||'—'}</span></div>
       <div class="info-line"><span class="k">總次數／已用／剩餘</span><span class="v">${pkg.totalCount} / ${pkg.usedCount} / ${pkg.remainingCount!=null?pkg.remainingCount:'—'}</span></div>
       <div class="info-line"><span class="k">金額</span><span class="v">${esc(pkg.amount)||'—'}</span></div>
+      ${pkg.paid ? `<div class="info-line"><span class="k">付款</span><span class="v">${pkg.paidDate&&pkg.paidMethod ? esc(pkg.paidDate)+'-已付款-'+esc(pkg.paidMethod) : '已付款（未記錄日期／方式）'}</span></div>` : ''}
       <label style="display:flex;align-items:center;gap:8px;font-size:13.5px;margin:8px 0 12px;">
         <input type="checkbox" class="pkg-paid-toggle" data-pet-paid="${pet.id}" ${pkg.paid?'checked':''}> 整包已付款
       </label>
@@ -811,6 +812,7 @@ function tplBookingRow(b){
       <div class="info-line"><span class="k">寵物</span><span class="v">${esc(b.petName)}</span></div>
       <div class="info-line"><span class="k">服務</span><span class="v">${esc(b.serviceLabel)}（${esc(b.durationMinutes)} 分）</span></div>
       <div class="info-line"><span class="k">狀態</span><span class="v">${esc(b.status)||'—'}</span></div>
+      ${b.ownPaid ? `<div class="info-line"><span class="k">付款</span><span class="v">${b.payDate&&b.payMethod ? esc(b.payDate)+'-已付款-'+esc(b.payMethod) : '已付款（未記錄日期／方式）'}</span></div>` : ''}
       ${b.sessionNumber ? `<div class="info-line"><span class="k">包月次數</span><span class="v">第 ${b.sessionNumber} 次${b.manualSessionNumber!=null?'（手動設定）':''}</span></div>` : ''}
       ${b.sessionNumber ? `<div class="info-line"><span class="k">整輪付款狀態</span><span class="v">${b.packagePaid?'已付款':'未付款'}（自己：${b.ownPaid?'已勾':'未勾'}）</span></div>` : ''}
       <div class="actions" style="margin-top:10px;"><button class="btn btn-ghost" data-bk-edit="${esc(b.confirmCode)}" style="flex:1;">編輯這筆預約</button></div>
