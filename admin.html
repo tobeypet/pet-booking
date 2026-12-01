@@ -148,6 +148,8 @@
   .pay-box{background:#fff;border-radius:18px;padding:20px;width:100%;max-width:360px;box-shadow:0 12px 40px rgba(0,0,0,0.25);}
   .pay-box h3{margin:0 0 4px;font-size:17px;}
   .pay-box .pay-sub{font-size:12.5px;color:var(--ink-soft);margin-bottom:14px;}
+  .pay-label{display:block;font-size:12.5px;font-weight:700;color:var(--ink-soft);margin-bottom:6px;}
+  .pay-summary{color:var(--pine);font-weight:700;margin-left:6px;}
   .admin-slot.selected-slot{background:var(--pine);border-color:var(--pine);color:#fff;}
   .diary-entry{background:var(--cream);border-radius:12px;padding:14px;margin-bottom:10px;}
   .diary-entry .date{font-size:11.5px;color:var(--ink-soft);margin-bottom:6px;}
@@ -711,7 +713,7 @@ function tplPetPackageBlock(pet){
         <div class="field"><label>服務內容</label><input type="text" id="pkg-edit-content" value="${esc(d.serviceContent)}" placeholder="例如：洗澡 4 次"></div>
         <div class="field"><label>金額</label><input type="text" id="pkg-edit-amount" value="${esc(d.amount)}" placeholder="例如：2400"></div>
         <label style="display:flex;align-items:center;gap:8px;font-size:13.5px;margin-bottom:14px;">
-          <input type="checkbox" id="pkg-edit-paid" ${d.paid?'checked':''}> 整包已付款
+          <input type="checkbox" id="pkg-edit-paid" ${d.paid?'checked':''}> 整包已付款<span class="pay-summary" id="pkg-pay-summary">${d.paid&&d.paymentMethod?esc(d.paymentDate)+'・'+esc(d.paymentMethod):''}</span>
         </label>
         <div class="err" id="pkg-edit-err" style="display:${cm.pkgErr?'block':'none'};">${cm.pkgErr||''}</div>
         <div class="actions">
@@ -793,7 +795,7 @@ function tplBookingRow(b){
         <div class="field"><label>預估分鐘</label><input type="number" id="bk-edit-duration" min="10" step="10" value="${esc(d.durationMinutes)}"></div>
         <div class="field"><label>包月次數（留空交回系統自動計算）</label><input type="number" id="bk-edit-session" min="1" value="${esc(d.sessionNumber)}"></div>
         <label style="display:flex;align-items:center;gap:8px;font-size:13.5px;margin-bottom:14px;">
-          <input type="checkbox" id="bk-edit-paid" ${d.packagePaid?'checked':''}> 這筆已付款
+          <input type="checkbox" id="bk-edit-paid" ${d.packagePaid?'checked':''}> 這筆已付款<span class="pay-summary" id="bk-pay-summary">${d.packagePaid&&d.paymentMethod?esc(d.paymentDate)+'・'+esc(d.paymentMethod):''}</span>
         </label>
         <div class="err" id="bk-edit-err" style="display:${cm.bookingErr?'block':'none'};">${cm.bookingErr||''}</div>
         <div class="actions">
@@ -925,7 +927,7 @@ async function savePkgEdit(petId){
       body: JSON.stringify(withAuth({
         action:'setPetPackage', customerCode: cm.customer.customerCode, petId,
         totalCount:d.totalCount, usedCount:d.usedCount, serviceContent:d.serviceContent, amount:d.amount, paid:d.paid,
-        paymentMethod: d.paymentMethod || ''
+        paymentMethod: d.paid ? (d.paymentMethod || '') : '', paymentDate: d.paid ? (d.paymentDate || '') : ''
       }))
     });
     const result = await res.json();
@@ -939,19 +941,32 @@ async function savePkgEdit(petId){
     console.error('更新包月方案失敗：', err);
   }
 }
-// 勾選「已付款」時跳出來問付款方式：付現／銀行（填銀行名稱）／其他（自己填）。
-// 回傳付款方式文字（例如「付現」「玉山銀行」）；按取消回傳 null。後端會把「日期-已付款-付款方式」記到寵物日記。
+// 勾選「已付款」時跳出來問：付款日期（今日／指定日期）＋付款方式（付現／銀行名稱／其他自填）。
+// 回傳 { date:'yyyy-mm-dd', method:'付現' }；按取消回傳 null。後端會把「日期-已付款-付款方式」記到寵物日記。
+function localTodayStr(){
+  const t = new Date();
+  return t.getFullYear() + '-' + String(t.getMonth()+1).padStart(2,'0') + '-' + String(t.getDate()).padStart(2,'0');
+}
 function askPaymentMethod(){
   return new Promise(resolve=>{
     let lastBank = '';
     try{ lastBank = localStorage.getItem('lastPayBank') || ''; }catch(e){}
     let mode = 'cash';
+    let dateMode = 'today';
+    const today = localTodayStr();
     const overlay = document.createElement('div');
     overlay.className = 'pay-overlay';
     overlay.innerHTML = `
       <div class="pay-box">
-        <h3>付款方式</h3>
+        <h3>已付款</h3>
         <div class="pay-sub">確認後會自動記一筆到寵物日記</div>
+        <label class="pay-label">付款日期</label>
+        <div class="choice-row" id="pay-date-row" style="margin-bottom:10px;">
+          <div class="choice-pill active" data-d="today">今日</div>
+          <div class="choice-pill" data-d="other">填入日期</div>
+        </div>
+        <div class="field" id="pay-date-field" style="display:none;"><input type="date" id="pay-date" value="${today}"></div>
+        <label class="pay-label">付款方式</label>
         <div class="choice-row" id="pay-mode-row" style="margin-bottom:12px;">
           <div class="choice-pill active" data-m="cash">付現</div>
           <div class="choice-pill" data-m="bank">銀行</div>
@@ -965,10 +980,19 @@ function askPaymentMethod(){
         </div>
       </div>`;
     document.body.appendChild(overlay);
+    const dateField = overlay.querySelector('#pay-date-field');
+    const dateInput = overlay.querySelector('#pay-date');
     const textField = overlay.querySelector('#pay-text-field');
     const textInput = overlay.querySelector('#pay-text');
     const errEl = overlay.querySelector('#pay-err');
     const close = (val)=>{ overlay.remove(); resolve(val); };
+    overlay.querySelector('#pay-date-row').addEventListener('click', e=>{
+      const p = e.target.closest('.choice-pill'); if(!p) return;
+      dateMode = p.dataset.d;
+      overlay.querySelectorAll('#pay-date-row .choice-pill').forEach(x=>x.classList.toggle('active', x===p));
+      dateField.style.display = dateMode === 'other' ? '' : 'none';
+      errEl.style.display = 'none';
+    });
     overlay.querySelector('#pay-mode-row').addEventListener('click', e=>{
       const p = e.target.closest('.choice-pill'); if(!p) return;
       mode = p.dataset.m;
@@ -983,7 +1007,9 @@ function askPaymentMethod(){
     overlay.querySelector('#payCancel').addEventListener('click', ()=>close(null));
     overlay.addEventListener('click', e=>{ if(e.target === overlay) close(null); });
     overlay.querySelector('#payOk').addEventListener('click', ()=>{
-      if(mode === 'cash') return close('付現');
+      const date = dateMode === 'today' ? today : dateInput.value;
+      if(!date){ errEl.textContent = '請選擇付款日期。'; errEl.style.display = 'block'; return; }
+      if(mode === 'cash') return close({ date, method:'付現' });
       const txt = textInput.value.trim();
       if(!txt){
         errEl.textContent = mode === 'bank' ? '請填入銀行名稱。' : '請填入付款方式。';
@@ -991,16 +1017,16 @@ function askPaymentMethod(){
         return;
       }
       if(mode === 'bank'){ try{ localStorage.setItem('lastPayBank', txt); }catch(e){} }
-      close(txt);
+      close({ date, method:txt });
     });
   });
 }
-async function togglePkgPaid(petId, paid, paymentMethod){
+async function togglePkgPaid(petId, paid, pay){
   const cm = custMgmtState;
   try{
     const res = await fetch(GOOGLE_SCRIPT_URL, {
       method:'POST', headers:{ 'Content-Type':'text/plain;charset=utf-8' },
-      body: JSON.stringify(withAuth({ action:'togglePetPackagePaid', customerCode: cm.customer.customerCode, petId, paid, paymentMethod: paymentMethod || '' }))
+      body: JSON.stringify(withAuth({ action:'togglePetPackagePaid', customerCode: cm.customer.customerCode, petId, paid, paymentMethod: pay ? pay.method : '', paymentDate: pay ? pay.date : '' }))
     });
     const result = await res.json();
     if(!result.success) throw new Error(result.error || '更新失敗');
@@ -1037,7 +1063,7 @@ async function saveBookingEdit(confirmCode){
         action:'updateBookingAdmin', confirmCode, customerCode: cm.customer.customerCode,
         date:d.date, time:d.time, endTime:'', durationMinutes:d.durationMinutes, serviceLabel:d.serviceLabel,
         sessionNumber: d.sessionNumber, packagePaid: d.packagePaid,
-        paymentMethod: d.paymentMethod || ''
+        paymentMethod: d.packagePaid ? (d.paymentMethod || '') : '', paymentDate: d.packagePaid ? (d.paymentDate || '') : ''
       }))
     });
     const result = await res.json();
@@ -1170,6 +1196,16 @@ function bindCustomerMgmt(){
       render();
     });
   });
+  const pkgPaidBox = document.getElementById('pkg-edit-paid');
+  if(pkgPaidBox) pkgPaidBox.addEventListener('change', async ()=>{
+    const d = custMgmtState.pkgDraft;
+    const sum = document.getElementById('pkg-pay-summary');
+    if(!pkgPaidBox.checked){ d.paid = false; d.paymentMethod = ''; d.paymentDate = ''; sum.textContent = ''; return; }
+    const pay = await askPaymentMethod();
+    if(pay === null){ pkgPaidBox.checked = false; return; }
+    d.paid = true; d.paymentMethod = pay.method; d.paymentDate = pay.date;
+    sum.textContent = pay.date + '・' + pay.method;
+  });
   const pkgCancelBtn = document.getElementById('pkgEditCancel');
   if(pkgCancelBtn) pkgCancelBtn.addEventListener('click', ()=>{ custMgmtState.pkgEditPetId = null; custMgmtState.pkgErr=''; render(); });
   const pkgSaveBtn = document.getElementById('pkgEditSave');
@@ -1180,23 +1216,22 @@ function bindCustomerMgmt(){
     d.serviceContent = document.getElementById('pkg-edit-content').value.trim();
     d.amount = document.getElementById('pkg-edit-amount').value.trim();
     d.paid = document.getElementById('pkg-edit-paid').checked;
-    // 這次存檔才剛把整包勾成已付款 → 先問付款方式（取消就不存，留在編輯畫面）
+    // 勾選時已經問過付款日期／方式；萬一沒有（例如資料被重畫掉）就在這裡補問，取消就不存
     const petPS = custMgmtState.pets.find(p=>p.id===pkgSaveBtn.dataset.pet);
     const wasPaid = !!(petPS && petPS.package && petPS.package.active && petPS.package.paid);
-    d.paymentMethod = '';
-    if(d.paid && !wasPaid){
-      const method = await askPaymentMethod();
-      if(method === null) return;
-      d.paymentMethod = method;
+    if(d.paid && !wasPaid && !d.paymentMethod){
+      const pay = await askPaymentMethod();
+      if(pay === null) return;
+      d.paymentMethod = pay.method; d.paymentDate = pay.date;
     }
     savePkgEdit(pkgSaveBtn.dataset.pet);
   });
   document.querySelectorAll('.pkg-paid-toggle').forEach(el=>{
     el.addEventListener('change', async ()=>{
       if(!el.checked){ togglePkgPaid(el.dataset.petPaid, false); return; }
-      const method = await askPaymentMethod();
-      if(method === null){ el.checked = false; return; } // 取消 → 維持未付款
-      togglePkgPaid(el.dataset.petPaid, true, method);
+      const pay = await askPaymentMethod();
+      if(pay === null){ el.checked = false; return; } // 取消 → 維持未付款
+      togglePkgPaid(el.dataset.petPaid, true, pay);
     });
   });
   document.querySelectorAll('[data-pkg-disable]').forEach(el=>{
@@ -1220,6 +1255,16 @@ function bindCustomerMgmt(){
       render();
     });
   });
+  const bkPaidBox = document.getElementById('bk-edit-paid');
+  if(bkPaidBox) bkPaidBox.addEventListener('change', async ()=>{
+    const d = custMgmtState.bookingDraft;
+    const sum = document.getElementById('bk-pay-summary');
+    if(!bkPaidBox.checked){ d.packagePaid = false; d.paymentMethod = ''; d.paymentDate = ''; sum.textContent = ''; return; }
+    const pay = await askPaymentMethod();
+    if(pay === null){ bkPaidBox.checked = false; return; }
+    d.packagePaid = true; d.paymentMethod = pay.method; d.paymentDate = pay.date;
+    sum.textContent = pay.date + '・' + pay.method;
+  });
   const bkCancelBtn = document.getElementById('bkEditCancel');
   if(bkCancelBtn) bkCancelBtn.addEventListener('click', ()=>{ custMgmtState.editBookingCode = null; custMgmtState.bookingErr=''; render(); });
   const bkSaveBtn = document.getElementById('bkEditSave');
@@ -1232,13 +1277,12 @@ function bindCustomerMgmt(){
     const sessionVal = document.getElementById('bk-edit-session').value;
     d.sessionNumber = sessionVal === '' ? '' : parseInt(sessionVal, 10);
     d.packagePaid = document.getElementById('bk-edit-paid').checked;
-    // 這次存檔才剛把這筆勾成已付款 → 先問付款方式（取消就不存，留在編輯畫面）
+    // 勾選時已經問過付款日期／方式；萬一沒有就在這裡補問，取消就不存
     const bkRow = custMgmtState.bookings.find(x=>String(x.confirmCode)===String(bkSaveBtn.dataset.code));
-    d.paymentMethod = '';
-    if(d.packagePaid && !(bkRow && bkRow.ownPaid)){
-      const method = await askPaymentMethod();
-      if(method === null) return;
-      d.paymentMethod = method;
+    if(d.packagePaid && !(bkRow && bkRow.ownPaid) && !d.paymentMethod){
+      const pay = await askPaymentMethod();
+      if(pay === null) return;
+      d.paymentMethod = pay.method; d.paymentDate = pay.date;
     }
     saveBookingEdit(bkSaveBtn.dataset.code);
   });
