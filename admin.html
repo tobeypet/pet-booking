@@ -650,7 +650,7 @@ function tplCustomerMgmtDetail(){
     ${cm.pets.length===0 ? `<div class="empty-note">這位客人目前沒有寵物資料。</div>` : cm.pets.map(tplPetCard).join('')}
     ${tplAddPetBlock()}
     <div class="slot-title" style="margin-top:22px;">預約記錄（新到舊）</div>
-    ${cm.bookings.some(b=>!b.ownPaid) ? `
+    ${cm.bookings.some(b=>!(b.ownPaid||b.packagePaid)) ? `
       <div class="batch-bar">
         <span>勾選多筆未付款預約，一次標記已付款（已選 <b id="batch-count">${cm.selectedBookings.length}</b> 筆）</span>
         <button type="button" class="btn btn-primary" id="batchPaidBtn" style="flex:none;padding:8px 14px;" ${cm.selectedBookings.length?'':'disabled'}>標記已付款</button>
@@ -817,12 +817,12 @@ function tplBookingRow(b){
   }
   return `
     <div class="info-card">
-      ${!b.ownPaid ? `<label class="bk-select"><input type="checkbox" class="bk-batch-check" data-code="${esc(b.confirmCode)}" ${cm.selectedBookings.includes(String(b.confirmCode))?'checked':''}> 選取（批次標記已付款）</label>` : ''}
+      ${!(b.ownPaid||b.packagePaid) ? `<label class="bk-select"><input type="checkbox" class="bk-batch-check" data-code="${esc(b.confirmCode)}" ${cm.selectedBookings.includes(String(b.confirmCode))?'checked':''}> 選取（批次標記已付款）</label>` : ''}
       <div class="info-line"><span class="k">日期時間</span><span class="v">${esc(b.date)} ${esc(b.time)}–${esc(b.endTime)}</span></div>
       <div class="info-line"><span class="k">寵物</span><span class="v">${esc(b.petName)}</span></div>
       <div class="info-line"><span class="k">服務</span><span class="v">${esc(b.serviceLabel)}（${esc(b.durationMinutes)} 分）</span></div>
       <div class="info-line"><span class="k">狀態</span><span class="v">${esc(b.status)||'—'}</span></div>
-      ${b.ownPaid ? `<div class="info-line"><span class="k">付款</span><span class="v">${b.payDate&&b.payMethod ? esc(b.payDate)+'-已付款-'+esc(b.payMethod) : '已付款（未記錄日期／方式）'}</span></div>` : ''}
+      ${(b.ownPaid||b.packagePaid) ? `<div class="info-line"><span class="k">付款</span><span class="v">${b.payDate&&b.payMethod ? esc(b.payDate)+'-已付款-'+esc(b.payMethod) : '已付款（未記錄日期／方式）'}</span></div>` : ''}
       ${b.sessionNumber ? `<div class="info-line"><span class="k">包月次數</span><span class="v">第 ${b.sessionNumber} 次${b.manualSessionNumber!=null?'（手動設定）':''}</span></div>` : ''}
       ${b.sessionNumber ? `<div class="info-line"><span class="k">整輪付款狀態</span><span class="v">${b.packagePaid?'已付款':'未付款'}（自己：${b.ownPaid?'已勾':'未勾'}）</span></div>` : ''}
       <div class="actions" style="margin-top:10px;"><button class="btn btn-ghost" data-bk-edit="${esc(b.confirmCode)}" style="flex:1;">編輯這筆預約</button></div>
