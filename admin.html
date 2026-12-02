@@ -1364,7 +1364,7 @@ function tplNewCustomer(){
     <h2 class="card-title">新增客人資料</h2>
     <p class="card-desc">直接在後台幫客人建檔，系統會自動產生一組專屬代碼；下次客人自己預約時輸入這組代碼，就能快速帶入資料。以下欄位皆為選填，填多少算多少。</p>
     <div class="field"><label>飼主姓名</label><input type="text" id="nc-name" value="${esc(d.ownerName)}"></div>
-    <div class="field"><label>電話</label><input type="tel" id="nc-phone" value="${esc(d.phone)}"></div>
+    <div class="field"><label>電話（沒有可留空）</label><input type="tel" id="nc-phone" value="${esc(d.phone)}"></div>
     <div class="field"><label>LINE ID</label><input type="text" id="nc-line" value="${esc(d.lineId)}"></div>
     <div class="field"><label>地址</label><input type="text" id="nc-address" value="${esc(d.address)}"></div>
     <div class="field">
@@ -1441,6 +1441,7 @@ function bindNewCustomer(){
     const d = newCustomerState.data;
     d.ownerName = document.getElementById('nc-name').value.trim();
     d.phone = document.getElementById('nc-phone').value.trim();
+    if (d.phone && d.phone.replace(/\D/g,'').length < 8) { alert('電話格式不太對，請只填數字（例如 0912345678），沒有電話可以留空。'); return; }
     d.lineId = document.getElementById('nc-line').value.trim();
     d.address = document.getElementById('nc-address').value.trim();
     d.petName = document.getElementById('nc-petname').value.trim();

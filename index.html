@@ -1317,7 +1317,7 @@ function tplRegister(){
     <h2 class="card-title">建立個人資料</h2>
     <p class="card-desc">先留下您與毛孩的基本資料，我們會給您一組專屬代碼，之後預約時輸入代碼就能快速帶入資料。家裡不只一隻毛孩的話，可以一次新增好幾隻。</p>
     <div class="field"><label>飼主姓名</label><input type="text" id="reg-name" value="${esc(d.name)}"></div>
-    <div class="field"><label>電話</label><input type="tel" id="reg-phone" value="${esc(d.phone)}"></div>
+    <div class="field"><label>電話（沒有可留空）</label><input type="tel" id="reg-phone" value="${esc(d.phone)}"></div>
     <div class="field"><label>LINE ID <span class="hint">(選填)</span></label><input type="text" id="reg-lineid" value="${esc(d.lineId)}"></div>
     <div class="field"><label>地址</label><input type="text" id="reg-address" value="${esc(d.address)}"></div>
     ${petBlocks}
@@ -1432,6 +1432,7 @@ function bindRegister(){
     const d = registerState.data;
     d.name = document.getElementById('reg-name').value.trim();
     d.phone = document.getElementById('reg-phone').value.trim();
+    if (d.phone && d.phone.replace(/\D/g,'').length < 8) { alert('電話格式不太對，請只填數字（例如 0912345678），沒有電話可以留空。'); return; }
     d.lineId = document.getElementById('reg-lineid').value.trim();
     d.address = document.getElementById('reg-address').value.trim();
     registerState.pets.forEach((p,i)=>{
@@ -1445,8 +1446,8 @@ function bindRegister(){
 
     const errEl = document.getElementById('reg-err');
     const missingPet = registerState.pets.some(p=>!p.name || !p.breed);
-    if(!d.name || !d.phone || !d.address || missingPet){
-      errEl.textContent = '請完整填寫姓名、電話、地址，以及每一隻寵物的名稱與品種。';
+    if(!d.name || !d.address || missingPet){
+      errEl.textContent = '請完整填寫姓名、地址，以及每一隻寵物的名稱與品種。';
       errEl.style.display = 'block';
       return;
     }
