@@ -153,6 +153,7 @@
   .bk-select{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:700;color:var(--pine);margin-bottom:8px;}
   .pay-summary{color:var(--pine);font-weight:700;margin-left:6px;}
   .admin-slot.selected-slot{background:var(--pine);border-color:var(--pine);color:#fff;}
+  .admin-slot.blocked.selected-slot{text-decoration:none;}
   .diary-entry{background:var(--cream);border-radius:12px;padding:14px;margin-bottom:10px;}
   .diary-entry .date{font-size:11.5px;color:var(--ink-soft);margin-bottom:6px;}
   .diary-entry .note{font-size:13.5px;white-space:pre-wrap;line-height:1.6;}
@@ -1488,7 +1489,7 @@ function updateNBDuration(){
     const hairLength = newBookingState.service.hairLength;
     newBookingState.service.label = (FLAT_SERVICES.includes(cat) || cat==='other' || !hairLength)
       ? r.label
-      : (r.label + '（' + (hairLength==='long'?'濃密':'正常') + '）');
+      : (r.label + '（' + (hairLength==='long'?'濃密':'正常毛量') + '）');
   } else { newBookingState.service.duration = 0; newBookingState.service.label = ''; }
 }
 function tplNewBooking(){
@@ -1712,9 +1713,14 @@ function renderNBSlotSection(){
         const isSel = newBookingState.time === val;
         let cls = 'admin-slot';
         if(s.taken) cls += ' blocked'; else if(isSel) cls += ' selected-slot';
-        return `<div class="${cls}" data-time="${s.taken?'':val}">${val}${s.taken?'（已被預約／行程排不過來）':''}</div>`;
+        if(s.taken && isSel) cls += ' selected-slot';
+        return `<div class="${cls}" data-time="${val}">${val}${s.taken?'（有衝突）':''}</div>`;
       }).join('')}
     </div>
+    ${(()=>{
+      const sel = slots.find(s=>fmtTime(s.start)===newBookingState.time);
+      return (sel && sel.taken) ? `<div class="empty-note" style="margin-top:6px;color:var(--danger);background:var(--danger-light);">⚠️ 這個時間跟公休／已有的預約／行程時間有衝突，仍可送出。</div>` : '';
+    })()}
   `;
 }
 function renderNBCustomTimeSection(){
@@ -1727,7 +1733,7 @@ function renderNBCustomTimeSection(){
     const isLoaded = nbTravelState.forDate === nb.date && nbTravelState.loaded;
     const conflict = isSlotBlockedForBooking(nb.date, startMin, duration) || (isLoaded && isSlotBlockedByTravelNB(startMin, duration));
     if(conflict){
-      warning = `<div class="empty-note" style="margin-top:10px;color:var(--danger);background:var(--danger-light);">⚠️ 這個時間跟公休／已有的預約／行程時間有衝突，仍可送出，但請確認托比排得過來。</div>`;
+      warning = `<div class="empty-note" style="margin-top:10px;color:var(--danger);background:var(--danger-light);">⚠️ 這個時間跟公休／已有的預約／行程時間有衝突，仍可送出。</div>`;
     }
   }
   return `
@@ -1847,7 +1853,7 @@ function bindNewBooking(){
   const slotGrid = document.getElementById('nb-slot-grid');
   if(slotGrid){
     slotGrid.addEventListener('click', e=>{
-      const s = e.target.closest('.admin-slot'); if(!s || s.classList.contains('blocked')) return;
+      const s = e.target.closest('.admin-slot'); if(!s || !s.dataset.time) return; // 有衝突的時段後台也可以選（會提醒）
       newBookingState.time = s.dataset.time;
       render();
     });
