@@ -332,6 +332,29 @@ function nbSelectedPets(){
   return ids.map(id=>pets.find(p=>p.id===id)).filter(Boolean);
 }
 // 總共需要的時間（同一個服務，依序一隻接一隻做下去）
+// 已選好寵物、而且建檔時有填物種／毛量 → 直接用建檔資料，後台不用再選一次寵物類別和毛量
+// 如果選了好幾隻但物種／毛量不一樣，或建檔資料不完整，才退回手動選擇
+function nbAutoFillServiceFromPets(){
+  const s = newBookingState.service;
+  if(!s.category || FLAT_SERVICES.includes(s.category) || s.category==='other'){ s.autoFromPet = false; return; }
+  const pets = nbSelectedPets();
+  let ok = pets.length > 0;
+  let species = '', hair = '';
+  if(ok){
+    species = pets[0].species;
+    hair = species==='dog' ? pets[0].hairLength : '';
+    ok = (species==='cat' || species==='dog') && (species==='cat' || !!hair) &&
+      pets.every(p=> p.species===species && (species==='cat' || p.hairLength===hair));
+  }
+  if(ok){
+    s.animalType = species; s.hairLength = hair || '';
+    s.autoFromPet = true;
+    updateNBDuration();
+  } else {
+    if(s.autoFromPet){ s.animalType = ''; s.hairLength = ''; updateNBDuration(); }
+    s.autoFromPet = false;
+  }
+}
 function nbBlockDuration(){
   const count = Math.max(1, nbSelectedPets().length);
   return (newBookingState.service.duration || 0) * count;
@@ -1525,6 +1548,7 @@ function tplNewBooking(){
   }
 
   const c = nb.customer, s = nb.service;
+  nbAutoFillServiceFromPets();
   const isFlatService = FLAT_SERVICES.includes(s.category);
   const isOtherService = s.category === 'other';
   const showDogHair = !isFlatService && !isOtherService && s.animalType==='dog';
@@ -1603,7 +1627,10 @@ function tplNewBooking(){
       <label>所需時間（分鐘）</label>
       <input type="number" id="nb-other-duration" min="10" step="10" value="${s.customDuration||60}">
     </div>
+    ` : (s.autoFromPet ? `
+    <div class="info-line" style="padding:6px 2px;"><span class="k">寵物類別／毛量</span><span class="v">${s.animalType==='cat'?'貓咪':'狗狗／'+(s.hairLength==='long'?'濃密':'正常毛量')}（依客人建檔資料）</span></div>
     ` : `
+    ${nbSelectedPets().length>1 ? `<div class="empty-note" style="margin-bottom:8px;">所選寵物的物種／毛量不一致或建檔資料不完整，請手動選擇。</div>` : ''}
     <div class="field">
       <label>寵物類別</label>
       <div class="choice-row" id="nb-animal-row">
@@ -1619,7 +1646,7 @@ function tplNewBooking(){
         <div class="choice-pill ${s.hairLength==='short'?'active':''}" data-h="short">正常</div>
       </div>
     </div>` : ''}
-    `}
+    `)}
     ${(selPets.length>1 && dur) ? `
     <div class="info-line" style="padding:6px 2px;"><span class="k">這幾隻總共需要</span><span class="v">${dur.duration} 分鐘 × ${selPets.length} 隻 ＝ ${nbBlockDuration()} 分鐘</span></div>
     ` : ''}
