@@ -1961,6 +1961,7 @@ async function submitNBBooking(){
   btn.disabled = true;
   const okNames = [];
   const failNames = [];
+  const failReasons = [];
   let startMin = toMin(nb.time);
   // 同一次送出的這幾筆，彼此之間要互相排除在「時段衝突檢查」之外（不然每筆都會被前後緩衝時間擋住）
   const batchCodes = pets.map(()=>genBookingCode());
@@ -1989,6 +1990,11 @@ async function submitNBBooking(){
       okNames.push(pet.name || '（未命名）');
     }catch(err){
       failNames.push(pet.name || '（未命名）');
+      // 把真正的失敗原因帶出來：後端回的訊息／網路連不上／後端回了不是 JSON（通常是 Apps Script 出錯或還沒重新部署）
+      let why = (err && err.message) ? err.message : '未知原因';
+      if(err instanceof SyntaxError) why = '後端回應格式異常（Apps Script 可能出錯或還沒重新部署）';
+      else if(err instanceof TypeError) why = '網路連線失敗，沒有連到後端';
+      failReasons.push(why);
       console.error('新增預約失敗：', pet.name, err);
     }
     startMin = endMin;
@@ -2001,8 +2007,8 @@ async function submitNBBooking(){
   } else {
     btn.disabled = false; btn.textContent = '新增預約';
     errEl.textContent = okNames.length > 0
-      ? `「${okNames.join('、')}」新增成功，但「${failNames.join('、')}」新增失敗（可能時段衝突），請確認後重新查詢這位客人，針對失敗的寵物再試一次。`
-      : `新增失敗（可能時段衝突），請確認網路連線後再試一次。`;
+      ? `「${okNames.join('、')}」新增成功，但「${failNames.join('、')}」新增失敗（${failReasons[0]}），請確認後重新查詢這位客人，針對失敗的寵物再試一次。`
+      : `新增失敗：${failReasons[0]}`;
     errEl.style.display = 'block';
   }
 }
