@@ -312,7 +312,7 @@ const newCustomerState = {
 
 const newBookingState = {
   field:'name', value:'', results:[], customer:null, error:'', selectedPetIds:[],
-  service:{ category:'', animalType:'', hairLength:'', multiplier:1, duration:0, label:'', customLabel:'', customDuration:60 },
+  petServices:{}, // 每隻寵物各自的服務：{ 寵物key: {category, animalType, hairLength, multiplier, duration, label, customLabel, customDuration, autoFromPet} }
   date:null, time:null, customTime:false, hideAreaHint:false,
   monthView:{ year:new Date().getFullYear(), month:new Date().getMonth() }
 };
@@ -331,33 +331,41 @@ function nbSelectedPets(){
   const ids = newBookingState.selectedPetIds;
   return ids.map(id=>pets.find(p=>p.id===id)).filter(Boolean);
 }
-// 總共需要的時間（同一個服務，依序一隻接一隻做下去）
-// 已選好寵物、而且建檔時有填物種／毛量 → 直接用建檔資料，後台不用再選一次寵物類別和毛量
-// 如果選了好幾隻但物種／毛量不一樣，或建檔資料不完整，才退回手動選擇
-function nbAutoFillServiceFromPets(){
-  const s = newBookingState.service;
+// 每隻寵物各自選服務：key 用寵物 id（舊資料沒有 id 時用固定字串）
+function nbKey(p){ return (p && p.id) ? p.id : '_single'; }
+function nbNewSvc(){ return { category:'', animalType:'', hairLength:'', multiplier:1, duration:0, label:'', customLabel:'', customDuration:60, autoFromPet:false }; }
+function nbSvc(p){
+  const k = nbKey(p), m = newBookingState.petServices;
+  if(!m[k]) m[k] = nbNewSvc();
+  return m[k];
+}
+// 已有建檔的物種／毛量 → 直接帶入，不用再選一次；建檔資料不完整才請店家手動選
+function nbAutoFillServiceFromPet(p){
+  const s = nbSvc(p);
   if(!s.category || FLAT_SERVICES.includes(s.category) || s.category==='other'){ s.autoFromPet = false; return; }
-  const pets = nbSelectedPets();
-  let ok = pets.length > 0;
-  let species = '', hair = '';
-  if(ok){
-    species = pets[0].species;
-    hair = species==='dog' ? pets[0].hairLength : '';
-    ok = (species==='cat' || species==='dog') && (species==='cat' || !!hair) &&
-      pets.every(p=> p.species===species && (species==='cat' || p.hairLength===hair));
-  }
+  const species = p.species;
+  const hair = species==='dog' ? p.hairLength : '';
+  const ok = (species==='cat' || species==='dog') && (species==='cat' || !!hair);
   if(ok){
     s.animalType = species; s.hairLength = hair || '';
     s.autoFromPet = true;
-    updateNBDuration();
+    updateNBDuration(s);
   } else {
-    if(s.autoFromPet){ s.animalType = ''; s.hairLength = ''; updateNBDuration(); }
+    if(s.autoFromPet){ s.animalType = ''; s.hairLength = ''; updateNBDuration(s); }
     s.autoFromPet = false;
   }
 }
+// 所有選到的寵物服務時間加總（依序一隻接一隻做下去）；有任何一隻還沒選好就回傳 0
 function nbBlockDuration(){
-  const count = Math.max(1, nbSelectedPets().length);
-  return (newBookingState.service.duration || 0) * count;
+  const pets = nbSelectedPets();
+  if(pets.length === 0) return 0;
+  let total = 0;
+  for(const p of pets){
+    const s = nbSvc(p);
+    if(!computeDurationNB(s)) return 0;
+    total += (s.duration || 0);
+  }
+  return total;
 }
 
 function setStatus(mode){
@@ -1410,7 +1418,7 @@ function bindNewCustomer(){
     goBookingBtn.addEventListener('click', ()=>{
       newBookingState.customer = newCustomerState.lastCreated;
       newBookingState.results = []; newBookingState.value = ''; newBookingState.error = ''; newBookingState.selectedPetIds = [];
-      newBookingState.service = { category:'', animalType:'', hairLength:'', multiplier:1, duration:0, label:'', customLabel:'', customDuration:60 };
+      newBookingState.petServices = {};
       newBookingState.date = null; newBookingState.time = null; newBookingState.customTime = false; newBookingState.hideAreaHint = false;
       nbTravelState.loaded = false; nbTravelState.blockedRanges = []; nbTravelState.forDate = null;
       newCustomerState.resultCode = null; newCustomerState.lastCreated = null;
@@ -1486,8 +1494,7 @@ function bindNewCustomer(){
 }
 
 /* ================= 新增預約（後台手動建立） ================= */
-function computeDurationNB(){
-  const s = newBookingState.service;
+function computeDurationNB(s){
   if(!s.category) return null;
   if(s.category==='other'){
     const mins = parseInt(s.customDuration, 10);
@@ -1504,17 +1511,78 @@ function computeDurationNB(){
   if(s.animalType==='dog'){ if(!s.hairLength) return null; return s.hairLength==='long' ? SERVICE_DEF[s.category].rules.dogLong : SERVICE_DEF[s.category].rules.dogShort; }
   return null;
 }
-function updateNBDuration(){
-  const r = computeDurationNB();
-  const cat = newBookingState.service.category;
+function updateNBDuration(s){
+  const r = computeDurationNB(s);
+  const cat = s.category;
   if(r){
-    newBookingState.service.duration = r.duration;
+    s.duration = r.duration;
     // 服務項目顯示文字：美容／洗澡才在動物＋服務名稱後面加註毛量（濃密／正常偏少），散步、到府照顧、剪指甲、其他不分毛量不用加註
-    const hairLength = newBookingState.service.hairLength;
-    newBookingState.service.label = (FLAT_SERVICES.includes(cat) || cat==='other' || !hairLength)
+    const hairLength = s.hairLength;
+    s.label = (FLAT_SERVICES.includes(cat) || cat==='other' || !hairLength)
       ? r.label
       : (r.label + '（' + (hairLength==='long'?'濃密':'正常毛量') + '）');
-  } else { newBookingState.service.duration = 0; newBookingState.service.label = ''; }
+  } else { s.duration = 0; s.label = ''; }
+}
+function tplNBPetService(p, multi){
+  const s = nbSvc(p), k = esc(nbKey(p));
+  const isFlat = FLAT_SERVICES.includes(s.category);
+  const isOther = s.category === 'other';
+  const showDogHair = !isFlat && !isOther && s.animalType==='dog';
+  const card = (cat,name,sub)=>`<div class="svc-card ${s.category===cat?'active':''}" data-svc="${cat}"><div class="svc-name">${name}</div><div class="svc-sub">${sub}</div></div>`;
+  return `
+  <div class="nb-pet-svc" data-pk="${k}" style="${multi?'border:1.5px solid var(--line);border-radius:14px;padding:14px;margin-bottom:14px;':''}">
+    ${multi ? `<div style="font-weight:700;color:var(--pine);margin-bottom:10px;">${esc(p.name)||'（未命名）'}${p.breed?'（'+esc(p.breed)+'）':''} 的服務</div>` : ''}
+    <div class="svc-grid nb-svc-grid">
+      ${card('grooming','美容','貓／狗均約 2 小時')}
+      ${card('bath','洗澡','依貓／狗與毛量，時間不同')}
+      ${card('walk','散步','基本30分鐘，可加倍')}
+      ${card('homecare','到府照顧','基本30分鐘，可加倍')}
+      ${card('nail','剪指甲','固定30分鐘')}
+      ${card('other','其他','自行填入服務項目')}
+    </div>
+    ${!s.category ? '' : isFlat ? `
+    <div class="field">
+      <label>服務時間</label>
+      <div style="display:flex;align-items:center;gap:10px;">
+        <div style="flex:1;padding:11px 13px;border-radius:11px;border:1.5px solid var(--line);background:var(--cream);font-size:14.5px;color:var(--ink-soft);">30 分鐘（固定）</div>
+        <span style="font-weight:700;color:var(--ink-soft);">×</span>
+        <select class="nb-multiplier" style="flex:0 0 90px;">
+          <option value="1" ${(s.multiplier||1)===1?'selected':''}>1</option>
+          <option value="2" ${s.multiplier===2?'selected':''}>2</option>
+        </select>
+      </div>
+      <div class="info-line" style="padding-top:10px;"><span class="k">共需時間</span><span class="v">${30*(s.multiplier||1)} 分鐘${(s.multiplier||1)===2?'（1 小時）':''}</span></div>
+    </div>
+    ` : isOther ? `
+    <div class="field">
+      <label>服務名稱</label>
+      <input type="text" class="nb-other-label" placeholder="例如：染毛、SPA 護理" value="${esc(s.customLabel||'')}">
+    </div>
+    <div class="field">
+      <label>所需時間（分鐘）</label>
+      <input type="number" class="nb-other-duration" min="10" step="10" value="${s.customDuration||60}">
+    </div>
+    ` : (s.autoFromPet ? `
+    <div class="info-line" style="padding:6px 2px;"><span class="k">寵物類別／毛量</span><span class="v">${s.animalType==='cat'?'貓咪':'狗狗／'+(s.hairLength==='long'?'濃密':'正常毛量')}（依建檔資料）</span></div>
+    ` : `
+    <div class="empty-note" style="margin-bottom:8px;">這隻的建檔資料沒有物種／毛量，請手動選擇。</div>
+    <div class="field">
+      <label>寵物類別</label>
+      <div class="choice-row nb-animal-row">
+        <div class="choice-pill ${s.animalType==='cat'?'active':''}" data-a="cat">貓咪</div>
+        <div class="choice-pill ${s.animalType==='dog'?'active':''}" data-a="dog">狗狗</div>
+      </div>
+    </div>
+    ${showDogHair ? `
+    <div class="field">
+      <label>毛量</label>
+      <div class="choice-row nb-hair-row">
+        <div class="choice-pill ${s.hairLength==='long'?'active':''}" data-h="long">濃密</div>
+        <div class="choice-pill ${s.hairLength==='short'?'active':''}" data-h="short">正常</div>
+      </div>
+    </div>` : ''}
+    `)}
+  </div>`;
 }
 function tplNewBooking(){
   const nb = newBookingState;
@@ -1548,15 +1616,12 @@ function tplNewBooking(){
     `;
   }
 
-  const c = nb.customer, s = nb.service;
-  nbAutoFillServiceFromPets();
-  const isFlatService = FLAT_SERVICES.includes(s.category);
-  const isOtherService = s.category === 'other';
-  const showDogHair = !isFlatService && !isOtherService && s.animalType==='dog';
-  const dur = computeDurationNB();
+  const c = nb.customer;
   const nbPets = nbCustomerPets(c);
   const selPets = nbSelectedPets();
-  const ready = !!dur && selPets.length > 0;
+  selPets.forEach(p=>nbAutoFillServiceFromPet(p));
+  const totalDur = nbBlockDuration();
+  const ready = selPets.length > 0 && totalDur > 0;
   let calendarBlock = '';
   if(ready){
     calendarBlock = `
@@ -1587,7 +1652,7 @@ function tplNewBooking(){
       <div class="info-line"><span class="k">電話</span><span class="v">${esc(c.phone)}</span></div>
       ${nbPets.length > 1 ? `
       <div class="field" style="margin-top:12px;margin-bottom:4px;">
-        <label>這次預約要約哪幾隻寵物（可複選，會用同一個服務、同一天，一隻接一隻排時段）</label>
+        <label>這次預約要約哪幾隻寵物（可複選，每隻各自選服務，同一天，一隻接一隻排時段）</label>
         <div class="choice-row" id="nb-pet-row" style="flex-wrap:wrap;">
           ${nbPets.map(p=>`<div class="choice-pill ${nb.selectedPetIds.includes(p.id)?'active':''}" data-pet-id="${esc(p.id)}" style="flex:0 0 auto;padding-left:16px;padding-right:16px;">${esc(p.name)||'（未命名）'}</div>`).join('')}
         </div>
@@ -1598,60 +1663,15 @@ function tplNewBooking(){
     </div>
     <button class="btn btn-ghost" id="nbChangeCustomer" style="width:100%;margin-bottom:18px;">換一位客人</button>
 
-    <div class="svc-grid" id="nb-svc-grid">
-      <div class="svc-card ${s.category==='grooming'?'active':''}" data-svc="grooming"><div class="svc-name">美容</div><div class="svc-sub">貓／狗均約 2 小時</div></div>
-      <div class="svc-card ${s.category==='bath'?'active':''}" data-svc="bath"><div class="svc-name">洗澡</div><div class="svc-sub">依貓／狗與毛量，時間不同</div></div>
-      <div class="svc-card ${s.category==='walk'?'active':''}" data-svc="walk"><div class="svc-name">散步</div><div class="svc-sub">基本30分鐘，可加倍</div></div>
-      <div class="svc-card ${s.category==='homecare'?'active':''}" data-svc="homecare"><div class="svc-name">到府照顧</div><div class="svc-sub">基本30分鐘，可加倍</div></div>
-      <div class="svc-card ${s.category==='nail'?'active':''}" data-svc="nail"><div class="svc-name">剪指甲</div><div class="svc-sub">固定30分鐘</div></div>
-      <div class="svc-card ${s.category==='other'?'active':''}" data-svc="other"><div class="svc-name">其他</div><div class="svc-sub">自行填入服務項目</div></div>
-    </div>
-    ${isFlatService ? `
-    <div class="field">
-      <label>服務時間</label>
-      <div style="display:flex;align-items:center;gap:10px;">
-        <div style="flex:1;padding:11px 13px;border-radius:11px;border:1.5px solid var(--line);background:var(--cream);font-size:14.5px;color:var(--ink-soft);">30 分鐘（固定）</div>
-        <span style="font-weight:700;color:var(--ink-soft);">×</span>
-        <select id="nb-multiplier" style="flex:0 0 90px;">
-          <option value="1" ${(s.multiplier||1)===1?'selected':''}>1</option>
-          <option value="2" ${s.multiplier===2?'selected':''}>2</option>
-        </select>
-      </div>
-      <div class="info-line" style="padding-top:10px;"><span class="k">共需時間</span><span class="v">${30*(s.multiplier||1)} 分鐘${(s.multiplier||1)===2?'（1 小時）':''}</span></div>
-    </div>
-    ` : isOtherService ? `
-    <div class="field">
-      <label>服務名稱</label>
-      <input type="text" id="nb-other-label" placeholder="例如：染毛、SPA 護理" value="${esc(s.customLabel||'')}">
-    </div>
-    <div class="field">
-      <label>所需時間（分鐘）</label>
-      <input type="number" id="nb-other-duration" min="10" step="10" value="${s.customDuration||60}">
-    </div>
-    ` : (s.autoFromPet ? `
-    <div class="info-line" style="padding:6px 2px;"><span class="k">寵物類別／毛量</span><span class="v">${s.animalType==='cat'?'貓咪':'狗狗／'+(s.hairLength==='long'?'濃密':'正常毛量')}（依客人建檔資料）</span></div>
-    ` : `
-    ${nbSelectedPets().length>1 ? `<div class="empty-note" style="margin-bottom:8px;">所選寵物的物種／毛量不一致或建檔資料不完整，請手動選擇。</div>` : ''}
-    <div class="field">
-      <label>寵物類別</label>
-      <div class="choice-row" id="nb-animal-row">
-        <div class="choice-pill ${s.animalType==='cat'?'active':''}" data-a="cat">貓咪</div>
-        <div class="choice-pill ${s.animalType==='dog'?'active':''}" data-a="dog">狗狗</div>
-      </div>
-    </div>
-    ${showDogHair ? `
-    <div class="field">
-      <label>毛量</label>
-      <div class="choice-row" id="nb-hair-row">
-        <div class="choice-pill ${s.hairLength==='long'?'active':''}" data-h="long">濃密</div>
-        <div class="choice-pill ${s.hairLength==='short'?'active':''}" data-h="short">正常</div>
-      </div>
+    ${selPets.length===0 ? '' : selPets.map(p=>tplNBPetService(p, selPets.length>1)).join('')}
+    ${selPets.length>1 ? `<button type="button" class="btn btn-ghost" id="nb-copy-first" style="width:100%;margin-bottom:14px;">把第一隻（${esc(selPets[0].name)||'未命名'}）的服務套用到全部</button>` : ''}
+    ${(selPets.length>1 && ready) ? `
+    <div class="info-card" style="margin-top:0;">
+      <h4>時間安排（依序一隻接一隻）</h4>
+      ${selPets.map(p=>{ const s=nbSvc(p); return `<div class="info-line"><span class="k">${esc(p.name)||'（未命名）'}</span><span class="v">${esc(s.label)}・${s.duration} 分鐘</span></div>`; }).join('')}
+      <div class="info-line"><span class="k">總共需要</span><span class="v">${totalDur} 分鐘</span></div>
     </div>` : ''}
-    `)}
-    ${(selPets.length>1 && dur) ? `
-    <div class="info-line" style="padding:6px 2px;"><span class="k">這幾隻總共需要</span><span class="v">${dur.duration} 分鐘 × ${selPets.length} 隻 ＝ ${nbBlockDuration()} 分鐘</span></div>
-    ` : ''}
-    ${ready ? calendarBlock : `<div class="empty-note">請先選擇服務類型${(isFlatService||isOtherService)?'':'與寵物類型'}${isOtherService?'並填寫服務名稱與所需時間':''}${nbPets.length>1?'、並勾選要約的寵物':''}，即可查看可預約時段。</div>`}
+    ${ready ? calendarBlock : `<div class="empty-note">${nbPets.length>1 && selPets.length===0 ? '請先勾選要約的寵物，再為每一隻選擇服務' : '請為每一隻寵物選好服務'}（其他／服務時間要填完整），即可查看可預約時段。</div>`}
     ${ready ? `
     <div class="toggle-row">
       <div>
@@ -1786,7 +1806,7 @@ function bindNewBooking(){
   document.getElementById('nbChangeCustomer').addEventListener('click', ()=>{
     newBookingState.customer = null; newBookingState.results = []; newBookingState.value = ''; newBookingState.selectedPetIds = [];
     newBookingState.date = null; newBookingState.time = null; newBookingState.customTime = false; newBookingState.hideAreaHint = false;
-    newBookingState.service = { category:'', animalType:'', hairLength:'', multiplier:1, duration:0, label:'', customLabel:'', customDuration:60 };
+    newBookingState.petServices = {};
     nbTravelState.loaded = false; nbTravelState.blockedRanges = []; nbTravelState.forDate = null;
     render();
   });
@@ -1802,63 +1822,54 @@ function bindNewBooking(){
       render();
     });
   }
-  document.getElementById('nb-svc-grid').addEventListener('click', e=>{
-    const c = e.target.closest('.svc-card'); if(!c) return;
-    if(c.dataset.svc === newBookingState.service.category) return;
-    newBookingState.service.category = c.dataset.svc;
-    newBookingState.service.animalType = ''; newBookingState.service.hairLength = ''; newBookingState.service.multiplier = 1;
-    newBookingState.service.customLabel = ''; newBookingState.service.customDuration = 60;
-    updateNBDuration();
-    newBookingState.date = null; newBookingState.time = null; newBookingState.customTime = false; newBookingState.hideAreaHint = false;
-    render();
+  const nbResetTime = ()=>{ newBookingState.date = null; newBookingState.time = null; newBookingState.customTime = false; newBookingState.hideAreaHint = false; };
+  const nbPetOf = el=>{
+    const box = el.closest('.nb-pet-svc'); if(!box) return null;
+    return nbSelectedPets().find(p=>nbKey(p)===box.dataset.pk) || null;
+  };
+  document.querySelectorAll('.nb-pet-svc').forEach(box=>{
+    const pet = nbSelectedPets().find(p=>nbKey(p)===box.dataset.pk);
+    if(!pet) return;
+    const s = nbSvc(pet);
+    box.querySelector('.nb-svc-grid').addEventListener('click', e=>{
+      const c = e.target.closest('.svc-card'); if(!c) return;
+      if(c.dataset.svc === s.category) return;
+      s.category = c.dataset.svc;
+      s.animalType = ''; s.hairLength = ''; s.multiplier = 1; s.customLabel = ''; s.customDuration = 60; s.autoFromPet = false;
+      nbAutoFillServiceFromPet(pet);
+      updateNBDuration(s);
+      nbResetTime(); render();
+    });
+    const lbl = box.querySelector('.nb-other-label');
+    if(lbl) lbl.addEventListener('change', e=>{ s.customLabel = e.target.value; updateNBDuration(s); nbResetTime(); render(); });
+    const dr = box.querySelector('.nb-other-duration');
+    if(dr) dr.addEventListener('change', e=>{ s.customDuration = e.target.value; updateNBDuration(s); nbResetTime(); render(); });
+    const mul = box.querySelector('.nb-multiplier');
+    if(mul) mul.addEventListener('change', e=>{ s.multiplier = parseInt(e.target.value, 10); updateNBDuration(s); nbResetTime(); render(); });
+    const ar = box.querySelector('.nb-animal-row');
+    if(ar) ar.addEventListener('click', e=>{
+      const p = e.target.closest('.choice-pill'); if(!p) return;
+      s.animalType = p.dataset.a; if(p.dataset.a==='cat') s.hairLength = '';
+      updateNBDuration(s); nbResetTime(); render();
+    });
+    const hr = box.querySelector('.nb-hair-row');
+    if(hr) hr.addEventListener('click', e=>{
+      const p = e.target.closest('.choice-pill'); if(!p) return;
+      s.hairLength = p.dataset.h; updateNBDuration(s); nbResetTime(); render();
+    });
   });
-  const otherLabelInput = document.getElementById('nb-other-label');
-  if(otherLabelInput){
-    otherLabelInput.addEventListener('change', e=>{
-      newBookingState.service.customLabel = e.target.value;
-      updateNBDuration();
-      newBookingState.date = null; newBookingState.time = null; newBookingState.customTime = false; newBookingState.hideAreaHint = false;
-      render();
+  const copyFirst = document.getElementById('nb-copy-first');
+  if(copyFirst) copyFirst.addEventListener('click', ()=>{
+    const pets = nbSelectedPets(); if(pets.length<2) return;
+    const src = nbSvc(pets[0]);
+    pets.slice(1).forEach(p=>{
+      const s = nbSvc(p);
+      Object.assign(s, { category:src.category, animalType:'', hairLength:'', multiplier:src.multiplier, customLabel:src.customLabel, customDuration:src.customDuration, autoFromPet:false });
+      nbAutoFillServiceFromPet(p);
+      updateNBDuration(s);
     });
-  }
-  const otherDurationInput = document.getElementById('nb-other-duration');
-  if(otherDurationInput){
-    otherDurationInput.addEventListener('change', e=>{
-      newBookingState.service.customDuration = e.target.value;
-      updateNBDuration();
-      newBookingState.date = null; newBookingState.time = null; newBookingState.customTime = false; newBookingState.hideAreaHint = false;
-      render();
-    });
-  }
-  const multiplierSelect = document.getElementById('nb-multiplier');
-  if(multiplierSelect){
-    multiplierSelect.addEventListener('change', e=>{
-      newBookingState.service.multiplier = parseInt(e.target.value, 10);
-      updateNBDuration();
-      newBookingState.date = null; newBookingState.time = null; newBookingState.customTime = false; newBookingState.hideAreaHint = false;
-      render();
-    });
-  }
-  const animalRow = document.getElementById('nb-animal-row');
-  if(animalRow){
-    animalRow.addEventListener('click', e=>{
-      const p = e.target.closest('.choice-pill'); if(!p) return;
-      newBookingState.service.animalType = p.dataset.a;
-      if(p.dataset.a==='cat') newBookingState.service.hairLength = '';
-      updateNBDuration();
-      newBookingState.date = null; newBookingState.time = null; newBookingState.customTime = false; newBookingState.hideAreaHint = false;
-      render();
-    });
-  }
-  const hairRow = document.getElementById('nb-hair-row');
-  if(hairRow){
-    hairRow.addEventListener('click', e=>{
-      const p = e.target.closest('.choice-pill'); if(!p) return;
-      newBookingState.service.hairLength = p.dataset.h; updateNBDuration();
-      newBookingState.date = null; newBookingState.time = null; newBookingState.customTime = false; newBookingState.hideAreaHint = false;
-      render();
-    });
-  }
+    nbResetTime(); render();
+  });
   const calPrev = document.getElementById('nb-cal-prev');
   if(calPrev) calPrev.addEventListener('click', ()=>{
     newBookingState.monthView.month--; if(newBookingState.monthView.month<0){newBookingState.monthView.month=11; newBookingState.monthView.year--;}
@@ -1955,9 +1966,10 @@ async function submitNBBooking(){
   const errEl = document.getElementById('nb-err2');
   errEl.style.display = 'none';
   if(!newBookingState.date || !newBookingState.time) return;
-  const c = newBookingState.customer, s = newBookingState.service, nb = newBookingState;
+  const c = newBookingState.customer, nb = newBookingState;
   const pets = nbSelectedPets();
   if(pets.length === 0){ errEl.textContent = '請先選擇要約的寵物。'; errEl.style.display = 'block'; return; }
+  if(pets.some(p=>!computeDurationNB(nbSvc(p)))){ errEl.textContent = '請為每一隻寵物選好服務。'; errEl.style.display = 'block'; return; }
   if(!GOOGLE_SCRIPT_URL){ errEl.textContent = '尚未連結試算表，無法新增。'; errEl.style.display = 'block'; return; }
   btn.disabled = true;
   const okNames = [];
@@ -1970,6 +1982,7 @@ async function submitNBBooking(){
   for(let i=0; i<pets.length; i++){
     const pet = pets[i];
     btn.textContent = pets.length>1 ? `新增中...（${i+1}/${pets.length}）` : '新增中...';
+    const s = nbSvc(pet);
     const endMin = startMin + s.duration;
     const otherBatchCodes = batchCodes.filter((_, idx) => idx !== i);
     const payload = withAuth({
@@ -2002,7 +2015,7 @@ async function submitNBBooking(){
   }
   if(failNames.length === 0){
     newBookingState.customer = null; newBookingState.results = []; newBookingState.value = ''; newBookingState.selectedPetIds = [];
-    newBookingState.service = { category:'', animalType:'', hairLength:'', multiplier:1, duration:0, label:'', customLabel:'', customDuration:60 };
+    newBookingState.petServices = {};
     newBookingState.date = null; newBookingState.time = null; newBookingState.customTime = false; newBookingState.hideAreaHint = false;
     render();
   } else {
