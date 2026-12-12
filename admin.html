@@ -58,6 +58,8 @@
   .cal-cell.today{box-shadow:inset 0 0 0 1.5px var(--pine);}
   .cal-cell.admin-closed{background:var(--danger-light);border-color:var(--danger);color:var(--danger);}
   .cal-cell.admin-past{color:#B7C4D6;background:transparent;cursor:not-allowed;}
+  .cal-cell.avail.nb-full{background:#EEF3F8;border-color:#DCE5EE;color:#9AAABB;box-shadow:none;}
+  .cal-cell.avail.nb-full.selected{background:var(--apricot);border-color:var(--apricot);color:#fff;}
   .cal-cell.avail.nb-closed{background:#F6E3E3;border-color:#E3B4B4;color:var(--danger);}
   .cal-cell.avail.nb-closed.selected{background:var(--apricot);border-color:var(--apricot);color:#fff;}
   .cal-cell.extended{background:#D9EAFD;border-color:#B8D4F5;color:var(--ink);}
@@ -1690,6 +1692,14 @@ function tplNewBooking(){
     <div class="actions"><button class="btn btn-primary" id="nbSubmitBtn" ${(!nb.date||!nb.time)?'disabled':''} style="flex:1;">新增預約</button></div>
   `;
 }
+// 這天所有 30 分鐘時段都已被預約／手動關閉 → 視為排滿（日曆上顏色變淺，一眼看出來；後台仍可點選安插）
+function nbIsDayFull(dateStr){
+  const blocked = adminConfig.blockedSlots[dateStr];
+  if(!blocked || blocked.size===0) return false;
+  const end = getBusinessEnd(dateStr);
+  for(let t=BUSINESS_START; t<end; t+=30){ if(!blocked.has(fmtTime(t))) return false; }
+  return true;
+}
 function renderNBCalGrid(){
   const {year, month} = newBookingState.monthView;
   const first = new Date(year, month, 1);
@@ -1711,6 +1721,7 @@ function renderNBCalGrid(){
     let cls = 'cal-cell';
     cls += disabled ? ' disabled' : ' avail';
     if(!disabled && closed) cls += ' nb-closed';
+    if(!disabled && !closed && nbIsDayFull(dateStr)) cls += ' nb-full';
     if(!disabled && extended) cls += ' extended';
     if(isToday) cls += ' today';
     if(isSelected) cls += ' selected';
