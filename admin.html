@@ -1695,17 +1695,57 @@ function tplNewBooking(){
   `;
 }
 // 以「這次要預約的總時間」來看，這天已經排不進去 → 視為排滿（日曆顏色變淺；後台仍可點選安插）
-// 判斷方式跟下方時段按鈕一致：每個可開始的時段都被預約／手動關閉（選中的那天另外含行程時間）就是滿
+// 判斷方式跟下方時段按鈕一致：每個可開始的時段都被預約／手動關閉／行程時間擋住就是滿
+const nbTravelCache = {}; // key: 客人地址|日期 → blockedRanges（背景載入，載入完日曆會重畫）
+const nbTravelPending = new Set();
+function nbTravelKey(dateStr){ const c = newBookingState.customer; return (c && c.address ? c.address : '') + '|' + dateStr; }
+function nbTravelRangesFor(dateStr){
+  if(nbTravelState.forDate === dateStr && nbTravelState.loaded) return nbTravelState.blockedRanges || [];
+  return nbTravelCache[nbTravelKey(dateStr)] || null; // null = 還沒載入
+}
 function nbIsDayFull(dateStr){
   const duration = nbBlockDuration() || 120;
   const end = getBusinessEnd(dateStr);
-  const useTravel = newBookingState.date === dateStr && nbTravelState.forDate === dateStr && nbTravelState.loaded;
+  const ranges = nbTravelRangesFor(dateStr) || [];
   let any = false;
   for(let t=BUSINESS_START; t+duration<=end; t+=30){
     any = true;
-    if(!isSlotBlockedForBooking(dateStr, t, duration) && !(useTravel && isSlotBlockedByTravelNB(t, duration))) return false;
+    if(!isSlotBlockedForBooking(dateStr, t, duration) && !isSlotBlockedByTravelNB(t, duration, ranges)) return false;
   }
   return any;
+}
+// 有預約或台中服務日的日子，行程時間可能把整天擋掉；這些日子在背景先查好，才能在日曆上正確變淺
+async function nbPrefetchTravelForMonth(){
+  const c = newBookingState.customer;
+  if(!GOOGLE_SCRIPT_URL || !c || !c.address) return;
+  const {year, month} = newBookingState.monthView;
+  const days = new Date(year, month+1, 0).getDate();
+  const todo = [];
+  for(let d=1; d<=days; d++){
+    const dt = new Date(year, month, d);
+    if(isPastDate(dt)) continue;
+    const ds = fmtDate(dt);
+    if(isDateFullyClosed(ds)) continue;
+    const hasBooking = adminConfig.blockedSlots[ds] && adminConfig.blockedSlots[ds].size>0;
+    if(!hasBooking && !adminConfig.taichungDates.has(ds)) continue;
+    const k = nbTravelKey(ds);
+    if(nbTravelCache[k] || nbTravelPending.has(k)) continue;
+    todo.push([ds,k]);
+  }
+  if(!todo.length) return;
+  todo.forEach(([,k])=>nbTravelPending.add(k));
+  const addr = c.address;
+  for(const [ds,k] of todo){
+    try{
+      const res = await fetch(GOOGLE_SCRIPT_URL + '?action=getTravelBlockedSlots&date=' + encodeURIComponent(ds) + '&address=' + encodeURIComponent(addr));
+      const data = await res.json();
+      nbTravelCache[k] = (data.success && data.blockedRanges) ? data.blockedRanges : [];
+    }catch(err){ nbTravelCache[k] = []; }
+    nbTravelPending.delete(k);
+    if(pageState.view==='newBooking' && newBookingState.customer && newBookingState.customer.address===addr){
+      const g = document.getElementById('nb-cal-grid'); if(g) g.innerHTML = renderNBCalGrid();
+    }
+  }
 }
 function renderNBCalGrid(){
   const {year, month} = newBookingState.monthView;
@@ -1738,8 +1778,8 @@ function renderNBCalGrid(){
   return html;
 }
 const nbTravelState = { loaded:false, loading:false, blockedRanges:[], forDate:null, error:'' };
-function isSlotBlockedByTravelNB(startMin, durationMin){
-  const ranges = nbTravelState.blockedRanges || [];
+function isSlotBlockedByTravelNB(startMin, durationMin, rangesOverride){
+  const ranges = rangesOverride || nbTravelState.blockedRanges || [];
   for(const range of ranges){
     const rs = range[0], re = range[1];
     if(startMin < re && (startMin+durationMin) > rs) return true;
@@ -1903,6 +1943,7 @@ function bindNewBooking(){
   });
   const calGrid = document.getElementById('nb-cal-grid');
   if(calGrid){
+    nbPrefetchTravelForMonth();
     calGrid.addEventListener('click', e=>{
       const c = e.target.closest('.cal-cell.avail'); if(!c) return;
       newBookingState.date = c.dataset.date; newBookingState.time = null;
