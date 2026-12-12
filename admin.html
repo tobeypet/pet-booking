@@ -584,6 +584,7 @@ async function addDiaryEntry(){
 function bindDiary(){
   document.getElementById('diary-field-select').addEventListener('change', e=>{
     diaryState.field = e.target.value;
+    { const v = document.getElementById('diary-search-value'); if(v) diaryState.value = v.value; } // 換查詢方式時保留已輸入的文字
     diaryState.results = []; diaryState.customer = null; diaryState.entries = []; diaryState.error='';
     render();
   });
@@ -1150,6 +1151,7 @@ async function saveBookingEdit(confirmCode){
 function bindCustomerMgmt(){
   document.getElementById('cm-field-select').addEventListener('change', e=>{
     custMgmtState.field = e.target.value;
+    { const v = document.getElementById('cm-search-value'); if(v) custMgmtState.value = v.value; } // 換查詢方式時保留已輸入的文字
     custMgmtState.results = []; custMgmtState.customer = null; custMgmtState.pets = []; custMgmtState.bookings = []; custMgmtState.error='';
     render();
   });
@@ -1814,7 +1816,7 @@ function renderNBCustomTimeSection(){
 }
 function bindNewBooking(){
   if(!newBookingState.customer){
-    document.getElementById('nb-field-select').addEventListener('change', e=>{ newBookingState.field = e.target.value; render(); });
+    document.getElementById('nb-field-select').addEventListener('change', e=>{ newBookingState.field = e.target.value; const v = document.getElementById('nb-search-value'); if(v) newBookingState.value = v.value; render(); });
     document.getElementById('nbSearchBtn').addEventListener('click', searchNBCustomer);
     document.getElementById('nb-search-value').addEventListener('keydown', e=>{ if(e.key==='Enter') searchNBCustomer(); });
     document.querySelectorAll('[data-pick]').forEach(el=>{
