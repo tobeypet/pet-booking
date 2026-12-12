@@ -1692,13 +1692,18 @@ function tplNewBooking(){
     <div class="actions"><button class="btn btn-primary" id="nbSubmitBtn" ${(!nb.date||!nb.time)?'disabled':''} style="flex:1;">新增預約</button></div>
   `;
 }
-// 這天所有 30 分鐘時段都已被預約／手動關閉 → 視為排滿（日曆上顏色變淺，一眼看出來；後台仍可點選安插）
+// 以「這次要預約的總時間」來看，這天已經排不進去 → 視為排滿（日曆顏色變淺；後台仍可點選安插）
+// 判斷方式跟下方時段按鈕一致：每個可開始的時段都被預約／手動關閉（選中的那天另外含行程時間）就是滿
 function nbIsDayFull(dateStr){
-  const blocked = adminConfig.blockedSlots[dateStr];
-  if(!blocked || blocked.size===0) return false;
+  const duration = nbBlockDuration() || 120;
   const end = getBusinessEnd(dateStr);
-  for(let t=BUSINESS_START; t<end; t+=30){ if(!blocked.has(fmtTime(t))) return false; }
-  return true;
+  const useTravel = newBookingState.date === dateStr && nbTravelState.forDate === dateStr && nbTravelState.loaded;
+  let any = false;
+  for(let t=BUSINESS_START; t+duration<=end; t+=30){
+    any = true;
+    if(!isSlotBlockedForBooking(dateStr, t, duration) && !(useTravel && isSlotBlockedByTravelNB(t, duration))) return false;
+  }
+  return any;
 }
 function renderNBCalGrid(){
   const {year, month} = newBookingState.monthView;
