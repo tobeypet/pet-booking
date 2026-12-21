@@ -359,17 +359,34 @@ function nbAutoFillServiceFromPet(p){
     s.autoFromPet = false;
   }
 }
-// 所有選到的寵物服務時間加總（依序一隻接一隻做下去）；有任何一隻還沒選好就回傳 0
+// 排時段規劃：一隻接一隻往後排；但同一家人「到府照顧」的寵物是同一時間一起照顧，
+// 合併成一個時段（取其中最長的那隻），不累加。每筆回傳 {pet, svc, off(距開始分鐘), dur}
+function nbPlan(){
+  const pets = nbSelectedPets();
+  const plan = [];
+  let off = 0, home = null;
+  for(const p of pets){
+    const s = nbSvc(p);
+    if(s.category === 'homecare'){
+      if(!home){
+        const homeDur = Math.max(...pets.filter(q=>nbSvc(q).category==='homecare').map(q=>nbSvc(q).duration||0));
+        home = { off, dur: homeDur };
+        off += homeDur;
+      }
+      plan.push({ pet:p, svc:s, off:home.off, dur:home.dur, shared:true });
+    } else {
+      plan.push({ pet:p, svc:s, off, dur:s.duration||0, shared:false });
+      off += (s.duration||0);
+    }
+  }
+  return { plan, total: off };
+}
+// 這次預約需要的總時間；有任何一隻還沒選好就回傳 0
 function nbBlockDuration(){
   const pets = nbSelectedPets();
   if(pets.length === 0) return 0;
-  let total = 0;
-  for(const p of pets){
-    const s = nbSvc(p);
-    if(!computeDurationNB(s)) return 0;
-    total += (s.duration || 0);
-  }
-  return total;
+  for(const p of pets){ if(!computeDurationNB(nbSvc(p))) return 0; }
+  return nbPlan().total;
 }
 
 function setStatus(mode){
@@ -1673,8 +1690,8 @@ function tplNewBooking(){
     ${selPets.length>1 ? `<button type="button" class="btn btn-ghost" id="nb-copy-first" style="width:100%;margin-bottom:14px;">把第一隻（${esc(selPets[0].name)||'未命名'}）的服務套用到全部</button>` : ''}
     ${(selPets.length>1 && ready) ? `
     <div class="info-card" style="margin-top:0;">
-      <h4>時間安排（依序一隻接一隻）</h4>
-      ${selPets.map(p=>{ const s=nbSvc(p); return `<div class="info-line"><span class="k">${esc(p.name)||'（未命名）'}</span><span class="v">${esc(s.label)}・${s.duration} 分鐘</span></div>`; }).join('')}
+      <h4>時間安排（依序一隻接一隻；同時到府照顧的合併計時）</h4>
+      ${nbPlan().plan.map(x=>`<div class="info-line"><span class="k">${esc(x.pet.name)||'（未命名）'}</span><span class="v">${esc(x.svc.label)}・${x.shared ? '與其他到府一起，共 '+x.dur : x.dur} 分鐘</span></div>`).join('')}
       <div class="info-line"><span class="k">總共需要</span><span class="v">${totalDur} 分鐘</span></div>
     </div>` : ''}
     ${ready ? calendarBlock : `<div class="empty-note">${nbPets.length>1 && selPets.length===0 ? '請先勾選要約的寵物，再為每一隻選擇服務' : '請為每一隻寵物選好服務'}（其他／服務時間要填完整），即可查看可預約時段。</div>`}
@@ -2040,12 +2057,16 @@ async function submitNBBooking(){
   let startMin = toMin(nb.time);
   // 同一次送出的這幾筆，彼此之間要互相排除在「時段衝突檢查」之外（不然每筆都會被前後緩衝時間擋住）
   const batchCodes = pets.map(()=>genBookingCode());
+  const planInfo = nbPlan().plan;
+  const baseMin = toMin(nb.time);
   // 一隻接一隻排時段，同一個服務、同一天，依照勾選順序往後排
   for(let i=0; i<pets.length; i++){
     const pet = pets[i];
     btn.textContent = pets.length>1 ? `新增中...（${i+1}/${pets.length}）` : '新增中...';
     const s = nbSvc(pet);
-    const endMin = startMin + s.duration;
+    const pl = planInfo[i];
+    startMin = baseMin + pl.off;
+    const endMin = startMin + pl.dur;
     const otherBatchCodes = batchCodes.filter((_, idx) => idx !== i);
     const payload = withAuth({
       action:'booking', createdByAdmin:true, customerCode: c.customerCode, hideAreaHint: nb.hideAreaHint,
@@ -2053,7 +2074,7 @@ async function submitNBBooking(){
       confirmCode: batchCodes[i], ownerName:c.ownerName, phone:c.phone, lineId:c.lineId, address:c.address,
       petId: pet.id || '', petName:pet.name||'', petBreed:pet.breed||'', petAge:pet.age||'', petWeight:pet.weight||'',
       petPersonality:pet.personality||'', petHealth:pet.health||'',
-      serviceLabel:s.label, durationMinutes:s.duration,
+      serviceLabel:s.label, durationMinutes:pl.dur,
       date: nb.date, time: fmtTime(startMin), endTime: fmtTime(endMin),
       taichung: adminConfig.taichungDates.has(nb.date)
     });
