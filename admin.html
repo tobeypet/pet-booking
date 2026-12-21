@@ -1854,13 +1854,14 @@ function renderNBMultiSection(){
   const duration = nbBlockDuration() || 120;
   const dates = nb.dates.slice().sort();
   return dates.map(d=>{
-    const ranges = nbTravelRangesFor(d);
+    const rangesKnown = nbTravelRangesFor(d);
+    const ranges = rangesKnown || []; // 行程時間還沒查回來時，先用預約／關閉時段顯示，查到後自動更新
+    const pendingNote = rangesKnown === null ? `<div class="empty-note" style="margin-bottom:8px;">行程時間確認中，時段先依預約狀況顯示，確認完會自動更新。</div>` : '';
     const head = `<div style="display:flex;justify-content:space-between;align-items:center;margin:14px 0 8px;"><div class="slot-title" style="margin:0;">${d}${nb.timesByDate[d] ? '　'+nb.timesByDate[d]+' – '+fmtTime(toMin(nb.timesByDate[d])+duration) : ''}</div><button type="button" class="btn btn-ghost" data-rm-date="${d}" style="width:auto;flex:0 0 auto;padding:6px 12px;font-size:13px;">移除</button></div>`;
-    if(ranges === null) return `<div class="nb-md-day">${head}<div class="empty-note">檢查行程時間中...</div></div>`;
     const sel = nb.timesByDate[d];
     if(nb.customTime){
       const conflict = sel && (isSlotBlockedForBooking(d, toMin(sel), duration) || isSlotBlockedByTravelNB(toMin(sel), duration, ranges));
-      return `<div class="nb-md-day">${head}<div class="field" style="margin-bottom:0;"><input type="time" data-manual-date="${d}" value="${sel||''}"></div>${conflict ? `<div class="empty-note" style="margin-top:8px;color:var(--danger);background:var(--danger-light);">⚠️ 這個時間有衝突，仍可送出。</div>` : ''}</div>`;
+      return `<div class="nb-md-day">${head}${pendingNote}<div class="field" style="margin-bottom:0;"><input type="time" data-manual-date="${d}" value="${sel||''}"></div>${conflict ? `<div class="empty-note" style="margin-top:8px;color:var(--danger);background:var(--danger-light);">⚠️ 這個時間有衝突，仍可送出。</div>` : ''}</div>`;
     }
     const end = getBusinessEnd(d);
     const slots = [];
@@ -1876,24 +1877,24 @@ function renderNBMultiSection(){
       return `<div class="${cls}" data-date="${d}" data-time="${val}">${val}${s.taken?'（有衝突）':''}</div>`;
     }).join('');
     const selSlot = slots.find(s=>fmtTime(s.start)===sel);
-    return `<div class="nb-md-day">${head}<div class="admin-slot-grid">${grid}</div>${(selSlot && selSlot.taken) ? `<div class="empty-note" style="margin-top:6px;color:var(--danger);background:var(--danger-light);">⚠️ 這個時間有衝突，仍可送出。</div>` : ''}</div>`;
+    return `<div class="nb-md-day">${head}${pendingNote}<div class="admin-slot-grid">${grid}</div>${(selSlot && selSlot.taken) ? `<div class="empty-note" style="margin-top:6px;color:var(--danger);background:var(--danger-light);">⚠️ 這個時間有衝突，仍可送出。</div>` : ''}</div>`;
   }).join('');
 }
 function renderNBSlotSection(){
   if(!newBookingState.date){ return `<div class="empty-note">請先選擇日期。</div>`; }
-  if(nbTravelState.forDate !== newBookingState.date || !nbTravelState.loaded){
-    return `<div class="empty-note">檢查行程時間中...</div>`;
-  }
+  const travelReady = nbTravelState.forDate === newBookingState.date && nbTravelState.loaded;
+  const travelRanges = travelReady ? (nbTravelState.blockedRanges || []) : [];
   const duration = nbBlockDuration() || 120;
   const end = getBusinessEnd(newBookingState.date);
   const slots = [];
   for(let start=BUSINESS_START; start+duration<=end; start+=30){
-    const taken = isSlotBlockedForBooking(newBookingState.date, start, duration) || isSlotBlockedByTravelNB(start, duration);
+    const taken = isSlotBlockedForBooking(newBookingState.date, start, duration) || isSlotBlockedByTravelNB(start, duration, travelRanges);
     slots.push({ start, taken });
   }
   if(slots.length===0){ return `<div class="empty-note">此服務所需時間較長，當日時段不足，請選擇其他日期。</div>`; }
   return `
     <div class="slot-title">${newBookingState.date} 可預約時段</div>
+    ${!travelReady ? `<div class="empty-note" style="margin-bottom:10px;">行程時間確認中，時段先依預約狀況顯示，確認完會自動更新。</div>` : ''}
     ${nbTravelState.error ? `<div class="empty-note" style="margin-bottom:10px;">${nbTravelState.error}</div>` : ''}
     <div class="admin-slot-grid" id="nb-slot-grid">
       ${slots.map(s=>{
@@ -2027,7 +2028,7 @@ function bindNewBooking(){
       const c = e.target.closest('.cal-cell.avail'); if(!c) return;
       if(newBookingState.multiDay){
         const d = c.dataset.date, list = newBookingState.dates, i = list.indexOf(d);
-        if(i === -1){ list.push(d); } else { list.splice(i,1); delete newBookingState.timesByDate[d]; }
+        if(i === -1){ list.push(d); nbEnsureTravelFor(d); } else { list.splice(i,1); delete newBookingState.timesByDate[d]; }
         render(); return;
       }
       newBookingState.date = c.dataset.date; newBookingState.time = null;
