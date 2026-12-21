@@ -318,6 +318,7 @@ const newBookingState = {
   field:'name', value:'', results:[], customer:null, error:'', selectedPetIds:[],
   petServices:{}, // 每隻寵物各自的服務：{ 寵物key: {category, animalType, hairLength, multiplier, duration, label, customLabel, customDuration, autoFromPet} }
   date:null, time:null, customTime:false, hideAreaHint:false,
+  multiDay:false, dates:[], timesByDate:{}, // 一次約多天：選好的日期，以及每天各自的開始時間
   monthView:{ year:new Date().getFullYear(), month:new Date().getMonth() }
 };
 function nbCustomerPets(c){
@@ -1442,7 +1443,7 @@ function bindNewCustomer(){
       newBookingState.customer = newCustomerState.lastCreated;
       newBookingState.results = []; newBookingState.value = ''; newBookingState.error = ''; newBookingState.selectedPetIds = [];
       newBookingState.petServices = {};
-      newBookingState.date = null; newBookingState.time = null; newBookingState.customTime = false; newBookingState.hideAreaHint = false;
+      newBookingState.date = null; newBookingState.time = null; newBookingState.customTime = false; newBookingState.hideAreaHint = false; newBookingState.multiDay = false; newBookingState.dates = []; newBookingState.timesByDate = {};
       nbTravelState.loaded = false; nbTravelState.blockedRanges = []; nbTravelState.forDate = null;
       newCustomerState.resultCode = null; newCustomerState.lastCreated = null;
       pageState.view = 'newBooking';
@@ -1648,6 +1649,16 @@ function tplNewBooking(){
   let calendarBlock = '';
   if(ready){
     calendarBlock = `
+      <div class="toggle-row" style="margin-bottom:14px;">
+        <div>
+          <div class="label">一次約多天</div>
+          <div class="sub">開啟後可在日曆點選多個日期，每天各自選開始時間，一次建立全部預約</div>
+        </div>
+        <label class="switch">
+          <input type="checkbox" id="nb-multi-toggle" ${nb.multiDay?'checked':''}>
+          <span class="track"></span>
+        </label>
+      </div>
       <div class="cal-head">
         <button class="cal-nav" id="nb-cal-prev">‹ 上個月</button>
         <div class="mo">${nb.monthView.year} 年 ${nb.monthView.month+1} 月</div>
@@ -1664,7 +1675,7 @@ function tplNewBooking(){
           <span class="track"></span>
         </label>
       </div>
-      <div id="nb-slot-section">${nb.customTime ? renderNBCustomTimeSection() : renderNBSlotSection()}</div>
+      <div id="nb-slot-section">${nb.multiDay ? renderNBMultiSection() : (nb.customTime ? renderNBCustomTimeSection() : renderNBSlotSection())}</div>
     `;
   }
   return `
@@ -1708,7 +1719,7 @@ function tplNewBooking(){
     </div>
     ` : ''}
     <div class="err" id="nb-err2" style="display:none;"></div>
-    <div class="actions"><button class="btn btn-primary" id="nbSubmitBtn" ${(!nb.date||!nb.time)?'disabled':''} style="flex:1;">新增預約</button></div>
+    <div class="actions"><button class="btn btn-primary" id="nbSubmitBtn" ${nbCanSubmit()?'':'disabled'} style="flex:1;">${nb.multiDay && nb.dates.length>0 ? '新增預約（'+nb.dates.length+' 天）' : '新增預約'}</button></div>
   `;
 }
 // 以「這次要預約的總時間」來看，這天已經排不進去 → 視為排滿（日曆顏色變淺；後台仍可點選安插）
@@ -1781,7 +1792,7 @@ function renderNBCalGrid(){
     const taichung = adminConfig.taichungDates.has(dateStr);
     const disabled = past; // 公休／整天不可預約的日子，後台仍可點選（可能要安插自訂時間），只有過去的日期不能點
     const isToday = fmtDate(dt) === fmtDate(today);
-    const isSelected = newBookingState.date === dateStr;
+    const isSelected = newBookingState.multiDay ? newBookingState.dates.includes(dateStr) : newBookingState.date === dateStr;
     let cls = 'cal-cell';
     cls += disabled ? ' disabled' : ' avail';
     if(!disabled && closed) cls += ' nb-closed';
@@ -1816,6 +1827,57 @@ async function loadNBTravelBlockedSlots(date){
     console.error('讀取行程限制失敗：', err);
   }
   nbTravelState.loaded = true; nbTravelState.loading = false;
+}
+function nbCanSubmit(){
+  const nb = newBookingState;
+  if(nb.multiDay) return nb.dates.length > 0 && nb.dates.every(d=>!!nb.timesByDate[d]);
+  return !!(nb.date && nb.time);
+}
+// 多天模式下，每個選到的日期都要先查好行程時間（背景載入，查完重畫）
+async function nbEnsureTravelFor(date){
+  const k = nbTravelKey(date);
+  if(nbTravelCache[k] || nbTravelPending.has(k)) return;
+  const c = newBookingState.customer;
+  if(!GOOGLE_SCRIPT_URL || !c){ nbTravelCache[k] = []; return; }
+  nbTravelPending.add(k);
+  try{
+    const res = await fetch(GOOGLE_SCRIPT_URL + '?action=getTravelBlockedSlots&date=' + encodeURIComponent(date) + '&address=' + encodeURIComponent(c.address || ''));
+    const data = await res.json();
+    nbTravelCache[k] = (data.success && data.blockedRanges) ? data.blockedRanges : [];
+  }catch(err){ nbTravelCache[k] = []; }
+  nbTravelPending.delete(k);
+  if(pageState.view==='newBooking' && newBookingState.multiDay) render();
+}
+function renderNBMultiSection(){
+  const nb = newBookingState;
+  if(nb.dates.length === 0) return `<div class="empty-note">請在日曆點選要預約的日期（可點多個，再點一次取消）。</div>`;
+  const duration = nbBlockDuration() || 120;
+  const dates = nb.dates.slice().sort();
+  return dates.map(d=>{
+    const ranges = nbTravelRangesFor(d);
+    const head = `<div style="display:flex;justify-content:space-between;align-items:center;margin:14px 0 8px;"><div class="slot-title" style="margin:0;">${d}${nb.timesByDate[d] ? '　'+nb.timesByDate[d]+' – '+fmtTime(toMin(nb.timesByDate[d])+duration) : ''}</div><button type="button" class="btn btn-ghost" data-rm-date="${d}" style="width:auto;flex:0 0 auto;padding:6px 12px;font-size:13px;">移除</button></div>`;
+    if(ranges === null) return `<div class="nb-md-day">${head}<div class="empty-note">檢查行程時間中...</div></div>`;
+    const sel = nb.timesByDate[d];
+    if(nb.customTime){
+      const conflict = sel && (isSlotBlockedForBooking(d, toMin(sel), duration) || isSlotBlockedByTravelNB(toMin(sel), duration, ranges));
+      return `<div class="nb-md-day">${head}<div class="field" style="margin-bottom:0;"><input type="time" data-manual-date="${d}" value="${sel||''}"></div>${conflict ? `<div class="empty-note" style="margin-top:8px;color:var(--danger);background:var(--danger-light);">⚠️ 這個時間有衝突，仍可送出。</div>` : ''}</div>`;
+    }
+    const end = getBusinessEnd(d);
+    const slots = [];
+    for(let start=BUSINESS_START; start+duration<=end; start+=30){
+      slots.push({ start, taken: isSlotBlockedForBooking(d, start, duration) || isSlotBlockedByTravelNB(start, duration, ranges) });
+    }
+    if(slots.length===0) return `<div class="nb-md-day">${head}<div class="empty-note">此服務所需時間較長，當日時段不足。</div></div>`;
+    const grid = slots.map(s=>{
+      const val = fmtTime(s.start);
+      let cls = 'admin-slot';
+      if(s.taken) cls += ' blocked'; else if(sel===val) cls += ' selected-slot';
+      if(s.taken && sel===val) cls += ' selected-slot';
+      return `<div class="${cls}" data-date="${d}" data-time="${val}">${val}${s.taken?'（有衝突）':''}</div>`;
+    }).join('');
+    const selSlot = slots.find(s=>fmtTime(s.start)===sel);
+    return `<div class="nb-md-day">${head}<div class="admin-slot-grid">${grid}</div>${(selSlot && selSlot.taken) ? `<div class="empty-note" style="margin-top:6px;color:var(--danger);background:var(--danger-light);">⚠️ 這個時間有衝突，仍可送出。</div>` : ''}</div>`;
+  }).join('');
 }
 function renderNBSlotSection(){
   if(!newBookingState.date){ return `<div class="empty-note">請先選擇日期。</div>`; }
@@ -1883,7 +1945,7 @@ function bindNewBooking(){
   }
   document.getElementById('nbChangeCustomer').addEventListener('click', ()=>{
     newBookingState.customer = null; newBookingState.results = []; newBookingState.value = ''; newBookingState.selectedPetIds = [];
-    newBookingState.date = null; newBookingState.time = null; newBookingState.customTime = false; newBookingState.hideAreaHint = false;
+    newBookingState.date = null; newBookingState.time = null; newBookingState.customTime = false; newBookingState.hideAreaHint = false; newBookingState.multiDay = false; newBookingState.dates = []; newBookingState.timesByDate = {};
     newBookingState.petServices = {};
     nbTravelState.loaded = false; nbTravelState.blockedRanges = []; nbTravelState.forDate = null;
     render();
@@ -1896,11 +1958,11 @@ function bindNewBooking(){
       const ids = newBookingState.selectedPetIds;
       const idx = ids.indexOf(id);
       if(idx === -1) ids.push(id); else ids.splice(idx, 1);
-      newBookingState.date = null; newBookingState.time = null; newBookingState.customTime = false; newBookingState.hideAreaHint = false;
+      newBookingState.date = null; newBookingState.time = null; newBookingState.customTime = false; newBookingState.hideAreaHint = false; newBookingState.timesByDate = {};
       render();
     });
   }
-  const nbResetTime = ()=>{ newBookingState.date = null; newBookingState.time = null; newBookingState.customTime = false; newBookingState.hideAreaHint = false; };
+  const nbResetTime = ()=>{ newBookingState.date = null; newBookingState.time = null; newBookingState.customTime = false; newBookingState.hideAreaHint = false; newBookingState.timesByDate = {}; };
   const nbPetOf = el=>{
     const box = el.closest('.nb-pet-svc'); if(!box) return null;
     return nbSelectedPets().find(p=>nbKey(p)===box.dataset.pk) || null;
@@ -1963,9 +2025,37 @@ function bindNewBooking(){
     nbPrefetchTravelForMonth();
     calGrid.addEventListener('click', e=>{
       const c = e.target.closest('.cal-cell.avail'); if(!c) return;
+      if(newBookingState.multiDay){
+        const d = c.dataset.date, list = newBookingState.dates, i = list.indexOf(d);
+        if(i === -1){ list.push(d); } else { list.splice(i,1); delete newBookingState.timesByDate[d]; }
+        render(); return;
+      }
       newBookingState.date = c.dataset.date; newBookingState.time = null;
       render();
       loadNBTravelBlockedSlots(newBookingState.date).then(()=>{ if(pageState.view==='newBooking') render(); });
+    });
+  }
+  const multiToggle = document.getElementById('nb-multi-toggle');
+  if(multiToggle) multiToggle.addEventListener('change', ()=>{
+    const nb = newBookingState;
+    nb.multiDay = multiToggle.checked;
+    nb.date = null; nb.time = null; nb.timesByDate = {};
+    if(!nb.multiDay) nb.dates = [];
+    render();
+  });
+  const multiSec = document.getElementById('nb-slot-section');
+  if(multiSec && newBookingState.multiDay){
+    newBookingState.dates.forEach(d=>nbEnsureTravelFor(d));
+    multiSec.addEventListener('click', e=>{
+      const rm = e.target.closest('[data-rm-date]');
+      if(rm){ const d = rm.dataset.rmDate; newBookingState.dates = newBookingState.dates.filter(x=>x!==d); delete newBookingState.timesByDate[d]; render(); return; }
+      const s = e.target.closest('.admin-slot'); if(!s || !s.dataset.time || !s.dataset.date) return;
+      newBookingState.timesByDate[s.dataset.date] = s.dataset.time; render();
+    });
+    multiSec.addEventListener('change', e=>{
+      const inp = e.target.closest('[data-manual-date]'); if(!inp) return;
+      if(inp.value) newBookingState.timesByDate[inp.dataset.manualDate] = inp.value; else delete newBookingState.timesByDate[inp.dataset.manualDate];
+      render();
     });
   }
   const slotGrid = document.getElementById('nb-slot-grid');
@@ -1980,7 +2070,7 @@ function bindNewBooking(){
   if(customTimeToggle){
     customTimeToggle.addEventListener('change', ()=>{
       newBookingState.customTime = customTimeToggle.checked;
-      newBookingState.time = null;
+      newBookingState.time = null; newBookingState.timesByDate = {};
       render();
     });
   }
@@ -1999,7 +2089,7 @@ function bindNewBooking(){
   }
   const submitBtn = document.getElementById('nbSubmitBtn');
   if(submitBtn) submitBtn.addEventListener('click', submitNBBooking);
-  if(newBookingState.date && nbTravelState.forDate !== newBookingState.date && !nbTravelState.loading){
+  if(!newBookingState.multiDay && newBookingState.date && nbTravelState.forDate !== newBookingState.date && !nbTravelState.loading){
     loadNBTravelBlockedSlots(newBookingState.date).then(()=>{ if(pageState.view==='newBooking') render(); });
   }
 }
@@ -2044,7 +2134,7 @@ async function submitNBBooking(){
   const btn = document.getElementById('nbSubmitBtn');
   const errEl = document.getElementById('nb-err2');
   errEl.style.display = 'none';
-  if(!newBookingState.date || !newBookingState.time) return;
+  if(!nbCanSubmit()) return;
   const c = newBookingState.customer, nb = newBookingState;
   const pets = nbSelectedPets();
   if(pets.length === 0){ errEl.textContent = '請先選擇要約的寵物。'; errEl.style.display = 'block'; return; }
@@ -2054,52 +2144,58 @@ async function submitNBBooking(){
   const okNames = [];
   const failNames = [];
   const failReasons = [];
-  let startMin = toMin(nb.time);
-  // 同一次送出的這幾筆，彼此之間要互相排除在「時段衝突檢查」之外（不然每筆都會被前後緩衝時間擋住）
-  const batchCodes = pets.map(()=>genBookingCode());
+  const dateList = nb.multiDay ? nb.dates.slice().sort() : [nb.date];
+  const timeOf = d => nb.multiDay ? nb.timesByDate[d] : nb.time;
   const planInfo = nbPlan().plan;
-  const baseMin = toMin(nb.time);
-  // 一隻接一隻排時段，同一個服務、同一天，依照勾選順序往後排
-  for(let i=0; i<pets.length; i++){
-    const pet = pets[i];
-    btn.textContent = pets.length>1 ? `新增中...（${i+1}/${pets.length}）` : '新增中...';
-    const s = nbSvc(pet);
-    const pl = planInfo[i];
-    startMin = baseMin + pl.off;
-    const endMin = startMin + pl.dur;
-    const otherBatchCodes = batchCodes.filter((_, idx) => idx !== i);
-    const payload = withAuth({
-      action:'booking', createdByAdmin:true, customerCode: c.customerCode, hideAreaHint: nb.hideAreaHint,
-      batchConfirmCodes: otherBatchCodes,
-      confirmCode: batchCodes[i], ownerName:c.ownerName, phone:c.phone, lineId:c.lineId, address:c.address,
-      petId: pet.id || '', petName:pet.name||'', petBreed:pet.breed||'', petAge:pet.age||'', petWeight:pet.weight||'',
-      petPersonality:pet.personality||'', petHealth:pet.health||'',
-      serviceLabel:s.label, durationMinutes:pl.dur,
-      date: nb.date, time: fmtTime(startMin), endTime: fmtTime(endMin),
-      taichung: adminConfig.taichungDates.has(nb.date)
-    });
-    try{
-      const res = await fetch(GOOGLE_SCRIPT_URL, {
-        method:'POST', headers:{ 'Content-Type':'text/plain;charset=utf-8' }, body: JSON.stringify(payload)
+  const totalCount = dateList.length * pets.length;
+  let doneCount = 0;
+  for(const date of dateList){
+    const baseMin = toMin(timeOf(date));
+    // 同一天同一次送出的這幾筆，彼此之間要互相排除在「時段衝突檢查」之外（不然每筆都會被前後緩衝時間擋住）
+    const batchCodes = pets.map(()=>genBookingCode());
+    const tag = nb.multiDay ? '（'+date+'）' : '';
+    // 一隻接一隻排時段（同時到府的合併計時），依照勾選順序往後排
+    for(let i=0; i<pets.length; i++){
+      const pet = pets[i];
+      doneCount++;
+      btn.textContent = totalCount>1 ? `新增中...（${doneCount}/${totalCount}）` : '新增中...';
+      const s = nbSvc(pet);
+      const pl = planInfo[i];
+      const startMin = baseMin + pl.off;
+      const endMin = startMin + pl.dur;
+      const otherBatchCodes = batchCodes.filter((_, idx) => idx !== i);
+      const payload = withAuth({
+        action:'booking', createdByAdmin:true, customerCode: c.customerCode, hideAreaHint: nb.hideAreaHint,
+        batchConfirmCodes: otherBatchCodes,
+        confirmCode: batchCodes[i], ownerName:c.ownerName, phone:c.phone, lineId:c.lineId, address:c.address,
+        petId: pet.id || '', petName:pet.name||'', petBreed:pet.breed||'', petAge:pet.age||'', petWeight:pet.weight||'',
+        petPersonality:pet.personality||'', petHealth:pet.health||'',
+        serviceLabel:s.label, durationMinutes:pl.dur,
+        date: date, time: fmtTime(startMin), endTime: fmtTime(endMin),
+        taichung: adminConfig.taichungDates.has(date)
       });
-      const result = await res.json();
-      if(!result.success) throw new Error(result.error || '新增失敗');
-      okNames.push(pet.name || '（未命名）');
-    }catch(err){
-      failNames.push(pet.name || '（未命名）');
-      // 把真正的失敗原因帶出來：後端回的訊息／網路連不上／後端回了不是 JSON（通常是 Apps Script 出錯或還沒重新部署）
-      let why = (err && err.message) ? err.message : '未知原因';
-      if(err instanceof SyntaxError) why = '後端回應格式異常（Apps Script 可能出錯或還沒重新部署）';
-      else if(err instanceof TypeError) why = '網路連線失敗，沒有連到後端';
-      failReasons.push(why);
-      console.error('新增預約失敗：', pet.name, err);
+      try{
+        const res = await fetch(GOOGLE_SCRIPT_URL, {
+          method:'POST', headers:{ 'Content-Type':'text/plain;charset=utf-8' }, body: JSON.stringify(payload)
+        });
+        const result = await res.json();
+        if(!result.success) throw new Error(result.error || '新增失敗');
+        okNames.push((pet.name || '（未命名）') + tag);
+      }catch(err){
+        failNames.push((pet.name || '（未命名）') + tag);
+        // 把真正的失敗原因帶出來：後端回的訊息／網路連不上／後端回了不是 JSON（通常是 Apps Script 出錯或還沒重新部署）
+        let why = (err && err.message) ? err.message : '未知原因';
+        if(err instanceof SyntaxError) why = '後端回應格式異常（Apps Script 可能出錯或還沒重新部署）';
+        else if(err instanceof TypeError) why = '網路連線失敗，沒有連到後端';
+        failReasons.push(why);
+        console.error('新增預約失敗：', pet.name, date, err);
+      }
     }
-    startMin = endMin;
   }
   if(failNames.length === 0){
     newBookingState.customer = null; newBookingState.results = []; newBookingState.value = ''; newBookingState.selectedPetIds = [];
     newBookingState.petServices = {};
-    newBookingState.date = null; newBookingState.time = null; newBookingState.customTime = false; newBookingState.hideAreaHint = false;
+    newBookingState.date = null; newBookingState.time = null; newBookingState.customTime = false; newBookingState.hideAreaHint = false; newBookingState.multiDay = false; newBookingState.dates = []; newBookingState.timesByDate = {};
     render();
   } else {
     btn.disabled = false; btn.textContent = '新增預約';
