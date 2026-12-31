@@ -2163,7 +2163,35 @@ function bindLookupBookings(){
       const prevDisplay = hideEls.map(n=>n.style.display);
       hideEls.forEach(n=>{ n.style.display = 'none'; });
       try{
-        const canvas = await html2canvas(el, { backgroundColor:'#FFFFFF', scale:2 });
+        // 手機瀏覽器（特別是 iPhone Safari）對畫布大小有上限，記錄很長時會整張變空白；
+        // 另外頁面捲動過也會讓截圖位置跑掉。所以：依高度自動降低解析度、固定捲動位置，並檢查結果是不是空白，空白就用更小的尺寸重試
+        const rect = el.getBoundingClientRect();
+        const MAX_PIXELS = 9000000, MAX_SIDE = 7000;
+        let scale = Math.min(2, Math.sqrt(MAX_PIXELS / Math.max(1, rect.width*rect.height)), MAX_SIDE / Math.max(rect.width, rect.height, 1));
+        scale = Math.max(0.5, scale);
+        const isBlank = (cv)=>{
+          try{
+            const w = 24, h = 24, t = document.createElement('canvas'); t.width = w; t.height = h;
+            const x = t.getContext('2d'); x.drawImage(cv, 0, 0, w, h);
+            const d = x.getImageData(0, 0, w, h).data;
+            for(let i=0;i<d.length;i+=4){ if(d[i+3] > 0 && (d[i]<250 || d[i+1]<250 || d[i+2]<250)) return false; }
+            return true;
+          }catch(e){ return false; }
+        };
+        let canvas = null;
+        for(const s of [scale, Math.min(scale, 1), 0.6]){
+          try{
+            const c = await html2canvas(el, { backgroundColor:'#FFFFFF', scale:s, useCORS:true, scrollX:0, scrollY:-window.scrollY, windowWidth: document.documentElement.clientWidth, logging:false,
+              // 時間軸卡片有「淡入動畫」(opacity 從 0 開始)，截圖用的複製頁面會重新從 0 開始，結果整張都是透明＝空白；所以複製頁面裡要先關掉動畫、直接顯示
+              onclone: (doc)=>{
+                const st = doc.createElement('style');
+                st.textContent = '*{animation:none !important;transition:none !important;} .tl-item{opacity:1 !important;transform:none !important;}';
+                doc.head.appendChild(st);
+              } });
+            if(c && c.width > 0 && c.height > 0 && !isBlank(c)){ canvas = c; break; }
+          }catch(e){ console.error('html2canvas 失敗，改用較小尺寸重試：', e); }
+        }
+        if(!canvas) throw new Error('產生的圖片是空白的');
         hideEls.forEach((n,i)=>{ n.style.display = prevDisplay[i]; });
         const name = (lookupBookingsState.customer && lookupBookingsState.customer.ownerName) ? lookupBookingsState.customer.ownerName : '預約記錄';
         const filename = name + '_預約記錄.png';
@@ -2194,6 +2222,7 @@ function bindLookupBookings(){
       }catch(err){
         console.error('產生圖片失敗：', err);
         hideEls.forEach((n,i)=>{ n.style.display = prevDisplay[i]; });
+        alert('產生圖片失敗，請稍後再試一次，或直接用手機螢幕截圖保存。');
         downloadBtn.disabled = false; downloadBtn.textContent = '下載記錄圖片';
       }
     });
